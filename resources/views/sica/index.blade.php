@@ -325,11 +325,10 @@ body .btn.btn-icono{display:inline-flex;align-items:center;justify-content:cente
 .d-flex.flex-wrap{min-width:0}
 .btn-vinotinto,.btn-vinotinto:hover{color:#fff}
 /* Botones que van en pareja (turnos, Entrada/Salida, Excel/PDF, cámara): mismo ancho para que no varíen */
-body #btn-turno-matutino,body #btn-turno-vespertino,body #btn-turno-lector-matutino,body #btn-turno-lector-vespertino,body #btn-turno-cred-matutino,body #btn-turno-cred-vespertino,
 body #btn-modo-entrada,body #btn-modo-salida,body #btn-orient-entrada,body #btn-orient-salida,
 body .btn.btn[onclick^="descargarReporte"],body .btn.btn[onclick^="descargarGraficas"],body .btn.btn[onclick^="activarCamara"],body .btn.btn[onclick^="apagarCamara"],body .btn.btn[onclick^="detener("],body #btn-activar-camara-orientador{min-width:170px}
 /* Entrar al sistema: un poco más grande que el resto, es la acción principal */
-body #btn-ingresar.btn,body .btn.btn.btn[onclick*="mostrarSeccion('vista-login')"]{min-height:56px !important;font-size:1.2rem !important;padding:.6rem 1.5rem !important;border-radius:.4rem !important;width:100%}
+body #btn-ingresar.btn,body .btn.btn.btn[onclick="entrarBienvenida()"]{min-height:56px !important;font-size:1.2rem !important;padding:.6rem 1.5rem !important;border-radius:.4rem !important;width:100%}
 /* Avisos (burbujas): los botones de abajo ocupan todo el ancho y miden igual */
 .burbuja .burbuja-acciones>*{flex:1 1 100%;width:100%}
 /* "Recargar sistema" de la pantalla de inicio: texto pequeño y discreto, igual que "¿Olvidaste tu contraseña?" */
@@ -373,9 +372,20 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
 <p class="text-muted fw-semibold mb-3">Sistema de Identificación y Control de Acceso</p>
 <div class="mb-4 bg-light p-3 rounded-4 border">
  <h5 class="fw-bold text-uppercase mb-1" style="color:#800020">Escuela Preparatoria Oficial Núm. 6</h5>
- <p class="cct-text mb-0">C.C.T. 15EBH0008G (Matutino) &nbsp;|&nbsp; C.C.T. 15EBH0199N (Vespertino)</p>
+ <p class="small text-muted mb-2">Selecciona tu turno:</p>
+ <div class="row g-2" role="group" aria-label="Turno">
+ @foreach(['Matutino' => '15EBH0008G', 'Vespertino' => '15EBH0199N'] as $turno => $cct)
+ <div class="col-sm-6">
+ <button type="button" onclick="elegirTurnoInicio('{{ $turno }}')" data-turno="{{ $turno }}" aria-pressed="false" class="btn btn-outline-dark bg-white btn-turno-inicio w-100 h-100 py-2 d-flex flex-column align-items-center justify-content-center">
+ <span class="d-block fw-bold">Turno {{ $turno }}</span>
+ <span class="d-block small">C.C.T. {{ $cct }}</span>
+ </button>
+ </div>
+ @endforeach
+ </div>
+ <div id="aviso-elige-turno" class="small text-danger fw-semibold mt-2 d-none" role="alert">Primero selecciona un turno.</div>
 </div>
- <button onclick="mostrarSeccion('vista-login')" class="btn btn-vinotinto btn-lg rounded-pill py-3 px-5 shadow fs-5">
+ <button onclick="entrarBienvenida()" class="btn btn-vinotinto btn-lg rounded-pill py-3 px-5 shadow fs-5">
  BIENVENIDO
 </button>
 </div>
@@ -387,6 +397,7 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <p class="text-muted small mb-2">Sistema de Identificación y Control de Acceso</p>
  <hr class="w-25 mx-auto my-2" style="border-top:2px solid #800020">
  <h5 class="fw-bold m-0" style="color:#800020">Iniciar Sesión</h5>
+ <div class="small mt-1">Turno <span class="fw-bold txt-turno-elegido">Matutino</span> · <a href="#" class="text-muted text-decoration-underline" onclick="mostrarSeccion('vista-inicio'); return false;">Cambiar turno</a></div>
 </div>
 <form id="form-login" onsubmit="return false">
  <div class="mb-3">
@@ -435,7 +446,7 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <img src="{{ asset('img/logo6.png') }}" alt="Logo EPO6" class="small-logo">
  <div>
  <h5 class="fw-bold text-uppercase m-0" style="color:#800020">Escuela Preparatoria Oficial Núm. 6</h5>
- <p class="cct-text m-0 small">C.C.T. 15EBH0008G (Matutino) - C.C.T. 15EBH0199N (Vespertino)</p>
+ <p class="cct-text m-0 small">C.C.T. <span id="cct-turno">15EBH0008G</span> · Turno <span class="txt-turno-elegido">Matutino</span></p>
  </div>
  </div>
  <div class="d-flex align-items-center gap-2">
@@ -505,10 +516,6 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  
  <div class="text-center p-4 bg-light rounded-4 border mb-3">
  <h5 class="fw-bold text-uppercase mb-2" style="color:#800020">Credencial digital con código QR</h5>
- <div class="d-flex justify-content-center gap-3 mb-3 flex-wrap">
- <button onclick="setTurnoCred('Matutino')" id="btn-turno-cred-matutino" class="btn btn-vinotinto px-4 py-2 fw-semibold shadow-sm small">Matutino</button>
- <button onclick="setTurnoCred('Vespertino')" id="btn-turno-cred-vespertino" class="btn btn-outline-dark bg-white px-4 py-2 fw-semibold shadow-sm small">Vespertino</button>
- </div>
  {{-- Un clic abre la lista del grupo; otro clic al mismo grupo cierra la lista y regresa a la vista inicial para elegir otro grupo. --}}
  <div class="row g-2 mb-2 justify-content-center">
  @foreach(['Primero','Segundo','Tercero'] as $i => $gr)
@@ -595,11 +602,7 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <div class="p-3 bg-light rounded-4 border shadow-sm mb-3">
  <h6 class="fw-bold mb-2 text-uppercase" style="color:#800020">Registros de Entradas y Salidas</h6>
  <div class="row g-2">
- <div class="col-12 d-flex justify-content-center gap-2 flex-wrap mb-1">
- <button onclick="setTurno('Matutino')" id="btn-turno-lector-matutino" class="btn btn-vinotinto px-4 py-2 fw-semibold shadow-sm small">Turno Matutino</button>
- <button onclick="setTurno('Vespertino')" id="btn-turno-lector-vespertino" class="btn btn-outline-dark bg-white px-4 py-2 fw-semibold shadow-sm small">Turno Vespertino</button>
- </div>
- <div class="col-12 text-center text-muted small mb-1">Estos botones solo cambian qué alumnos ves en la tabla. La cámara registra la entrada y la salida de cualquier alumno, sea matutino o vespertino.</div>
+ <div class="col-12 text-center text-muted small mb-1">La tabla muestra solo tu turno. La cámara registra la entrada y la salida de cualquier alumno, sea matutino o vespertino.</div>
  <div class="col-12"><label class="form-label small mb-1">Grupo</label>
  <select id="sel-grupo-lector" class="form-select form-select-sm shadow-sm" onchange="elegirGrupoLector(this.value)">
  <option value="">Todos los grupos</option>
@@ -612,10 +615,6 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
 </div>
 <!-- ===== 3. PANEL DE ORIENTADORES ===== -->
 <div id="panel-orientador" class="panel-perfil d-none">
- <div id="bloque-turno-panel" class="d-flex justify-content-center gap-3 mb-3 flex-wrap">
- <button onclick="setTurno('Matutino')" id="btn-turno-matutino" class="btn btn-vinotinto px-4 py-2 fw-semibold shadow-sm small">Turno Matutino</button>
- <button onclick="setTurno('Vespertino')" id="btn-turno-vespertino" class="btn btn-outline-dark bg-white px-4 py-2 fw-semibold shadow-sm small">Turno Vespertino</button>
- </div>
  <!-- VISUALIZAR GRUPO: para Control Escolar, Director y Subdirector (eligen cualquier grupo) -->
  <div id="bloque-visualizar-grupo" class="mb-3">
  <label class="form-label mb-2 text-uppercase fs-6">Visualizar Grupo:</label>
@@ -684,7 +683,7 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  </div>
  <div class="d-flex flex-wrap gap-2 mt-2">
  <button type="button" id="btn-grp-borrar-sel" onclick="borrarGruposCargados(false)" class="btn btn-outline-danger btn-sm py-2 px-3 fw-semibold" disabled>Borrar seleccionados</button>
- <button type="button" onclick="borrarGruposCargados(true)" class="btn btn-danger btn-sm py-2 px-3 fw-semibold">Borrar todos los grupos</button>
+ <button type="button" onclick="borrarGruposCargados(true)" class="btn btn-danger btn-sm py-2 px-3 fw-semibold">Borrar todos los grupos del turno</button>
  </div>
  </div>
  <!-- SOLO CONTROL ESCOLAR: dar de alta a los orientadores (con su grado, grupo y turno) -->
@@ -1300,9 +1299,14 @@ function descargarEstadoServidor() {
   })
   .catch(() => { _descargandoEstado = false; _repetirEstado = false; });
 }
-let rolActivo = null, turnoActivo = 'Matutino', indicePanelActual = 0, modoEscaneo = 'Auto';
+/* El turno se elige en la pantalla de bienvenida. Se recuerda por pestaña (y como respaldo, en el equipo) para que al recargar no se pierda. */
+const CCT_TURNO = {Matutino: '15EBH0008G', Vespertino: '15EBH0199N'};
+function leerTurnoGuardado(almacen) { try { const t = window[almacen].getItem('sica_turno'); return CCT_TURNO[t] ? t : null; } catch (e) { return null; } }
+let turnoMarcado = leerTurnoGuardado('sessionStorage');   // el elegido en ESTA pestaña (null = todavía no elige)
+const turnoInicial = turnoMarcado || leerTurnoGuardado('localStorage') || 'Matutino';
+let rolActivo = null, turnoActivo = turnoInicial, indicePanelActual = 0, modoEscaneo = 'Auto';
 let filtro = null, credSel = null, idEditando = null, chartAsistencias = null, gradoSeleccionado = null;
-let turnoCred = 'Matutino'; // turno elegido en el Portal del Alumno (credenciales)
+let turnoCred = turnoInicial; // turno de las credenciales (siempre el mismo que turnoActivo)
 let orientadorActivo = null; // {id, nombre} cuando el rol activo es 'orientador'
 let gruposDelOrientador = []; // [{turno,grado,grupo}] calculados a partir de db.horarios
 const scanners = {}; let ultimo = {t:'', ts:0};
@@ -1751,8 +1755,9 @@ function renderListaOrientadores() {
  const abierta = caja.find('details').prop('open');   // si estaba abierta, sigue abierta después de eliminar
  renderListaHorarios();
  if (!db.orientadores.length) { caja.html('<span class="text-muted">Aún no hay orientadores dados de alta.</span>'); return; }
- const filas = db.orientadores.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).map(o => {
-  const chips = Object.entries(db.horarios).filter(([k, v]) => v.orientadorId === o.id).map(([k]) => { const c = parseClave(k);
+ const delTurno = db.orientadores.filter(o => { const t = calcularTurnosOrientador(o.id); return !t.length || t.includes(turnoActivo); });
+ const filas = delTurno.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).map(o => {
+  const chips = Object.entries(db.horarios).filter(([k, v]) => v.orientadorId === o.id && parseClave(k).turno === turnoActivo).map(([k]) => { const c = parseClave(k);
    return '<span class="badge bg-light text-dark border me-1 mb-1">' + c.grado + '° grado, grupo ' + c.grupo + ' · ' + c.turno +
     ' <a href="#" class="text-danger text-decoration-none ms-1" title="Quitar de este grupo" data-o="' + esc(o.id) + '" data-k="' + esc(k) + '" onclick="quitarGrupoOrientador(this.dataset.o, this.dataset.k); return false;">&times;</a></span>'; });
   return '<div class="ori-item"><div><div class="fw-semibold">' + esc(o.nombre) + '</div>' +
@@ -1760,7 +1765,7 @@ function renderListaOrientadores() {
    '<div class="d-flex gap-1 flex-shrink-0"><button type="button" data-o="' + esc(o.id) + '" onclick="editarOrientador(this.dataset.o)" class="btn btn-outline-secondary btn-sm" title="Cambiar grados y grupos">Editar</button>' +
    '<button type="button" data-o="' + esc(o.id) + '" onclick="eliminarOrientador(this.dataset.o)" class="btn btn-outline-danger btn-sm" title="Eliminar orientador">Eliminar</button></div></div>' + (oriEditando && oriEditando.id === o.id ? htmlEditorOrientador(oriEditando) : '');
  }).join('');
- caja.html('<details class="ori-desplegable"' + (abierta ? ' open' : '') + '><summary>Ver orientadores dados de alta (' + db.orientadores.length + ')</summary><div class="ori-lista">' + filas + '</div></details>');
+ caja.html('<details class="ori-desplegable"' + (abierta ? ' open' : '') + '><summary>Ver orientadores del turno ' + esc(turnoActivo) + ' (' + delTurno.length + ')</summary><div class="ori-lista">' + filas + '</div></details>');
 }
 /* Lista desplegable de horarios: un renglón por orientador(a) con SUS grupos. Se elige el grupo, se cambia la hora y se guarda ahí mismo. */
 let _horSel = {};   // grupo elegido en cada orientador(a) de esta lista
@@ -1967,7 +1972,8 @@ function eliminarOrientador(id) {
 function calcularGruposOrientador(orientadorId) {
  return Object.entries(db.horarios)
  .filter(([k, v]) => v.orientadorId === orientadorId)
- .map(([k]) => parseClave(k));
+ .map(([k]) => parseClave(k))
+ .filter(g => g.turno === turnoActivo);
 }
 /* Grupos (todos) que ya tiene cada orientador, para mostrarlo en la lista. Un orientador puede tener varios grupos. */
 function gruposDeOrientadores(claveActual) {
@@ -1976,6 +1982,33 @@ function gruposDeOrientadores(claveActual) {
  return m;
 }
 /* ============ NAVEGACIÓN / ROLES ============ */
+function pintarTurnoElegido() {
+ $('.btn-turno-inicio').each(function () { const on = this.dataset.turno === turnoMarcado; $(this).toggleClass('btn-vinotinto', on).toggleClass('btn-outline-dark bg-white', !on).attr('aria-pressed', on); });
+ $('.txt-turno-elegido').text(turnoActivo);
+ $('#cct-turno').text(CCT_TURNO[turnoActivo]);
+}
+function elegirTurnoInicio(t) {
+ turnoMarcado = turnoActivo = turnoCred = t;
+ try { sessionStorage.setItem('sica_turno', t); localStorage.setItem('sica_turno', t); } catch (e) {}
+ // Se limpia lo que hubiera quedado seleccionado del otro turno
+ filtro = null; gradoSeleccionado = null; _horSel = {}; _grpSel = new Set(); _grpHtml = '';
+ [1,2,3].forEach(g => $('#sel-grado-' + g).val(''));
+ $('#lbl-grupo-lista').val('Selecciona grado y grupo arriba');
+ $('#select-orientador-login').val('');
+ cerrarGrupoCred();
+ $('#aviso-elige-turno').addClass('d-none');
+ pintarTurnoElegido();
+}
+function entrarBienvenida() {
+ if (!turnoMarcado) { $('#aviso-elige-turno').removeClass('d-none'); return; }
+ mostrarSeccion('vista-login');
+}
+/* ¿El orientador(a) atiende el turno elegido? Si todavía no tiene ningún grupo, aparece en los dos turnos. */
+function orientadorDelTurno(o) {
+ const turnos = Array.isArray(o.turnos) ? o.turnos : calcularTurnosOrientador(o.id);
+ return !turnos.length || turnos.includes(turnoActivo);
+}
+function calcularTurnosOrientador(id) { return Object.entries(db.horarios).filter(([k, v]) => v.orientadorId === id).map(([k]) => parseClave(k).turno); }
 let _correoEditado = false;   // la persona ya escribió o borró el correo: las actualizaciones automáticas no se lo vuelven a llenar
 function actualizarCredenciales(reiniciarCorreo) {
  const rol = $('#rol-select').val();
@@ -1987,9 +2020,9 @@ function actualizarCredenciales(reiniciarCorreo) {
  const sel = $('#select-orientador-login');
  // Solo se vuelve a dibujar la lista si cambió (así no se cierra el desplegable ni se pierde lo elegido mientras llegan actualizaciones)
  const htmlLista = '<option value="" selected disabled>Selecciona tu nombre...</option>' +
- db.orientadores.map(o => '<option value="' + esc(o.id) + '">' + esc(o.nombre) + '</option>').join('');
+ db.orientadores.filter(orientadorDelTurno).map(o => '<option value="' + esc(o.id) + '">' + esc(o.nombre) + '</option>').join('');
  if (sel.data('lista') !== htmlLista) { const elegido = sel.val(); sel.html(htmlLista).data('lista', htmlLista); if (elegido) sel.val(elegido); }
- $('#aviso-sin-orientadores').toggleClass('d-none', db.orientadores.length > 0);
+ $('#aviso-sin-orientadores').toggleClass('d-none', db.orientadores.some(orientadorDelTurno));
  }
 }
 /* Muestra u oculta lo que se escribe en la contraseña (útil en teléfono y en equipos nuevos) */
@@ -2099,6 +2132,7 @@ function mostrarSeccion(id) {
  $('#vista-inicio,#vista-login,#vista-sistema').addClass('d-none');
  $('#cuerpo-contenedor').toggleClass('bg-escuela', id !== 'vista-inicio').toggleClass('bg-login', id === 'vista-inicio');
  $('#' + id).removeClass('d-none');
+ pintarTurnoElegido();
  if (id === 'vista-login') actualizarCredenciales(true);
  if (id === 'vista-sistema') {
  const rol = rolActivo = $('#rol-select').val();
@@ -2108,7 +2142,7 @@ function mostrarSeccion(id) {
  $('#lector-registros-control').toggleClass('d-none', !esControl);
  (esControl ? $('#destino-tabla-lector') : $('#panel-orientador')).append($('#bloque-buscador-orientador, #bloque-tabla-orientador'));
  if (!plantillasPedidas && !(ES_MOVIL && rol === 'orientador')) { plantillasPedidas = true; cargarPlantillasDefault(); }   // las plantillas de Word solo se bajan al entrar
- sincronizarFiltroLector();
+ pintarBotonesTurno();
  $('#badge-rol-activo').text('Rol: ' + nombresRoles[rol] + (orientadorActivo ? ' — ' + orientadorActivo.nombre : ''));
  document.title = nombresRoles[rol] + ' | SICA-EPO6';   // con varios roles abiertos, cada pestaña dice cuál es
  indicePanelActual = 0;
@@ -3461,27 +3495,14 @@ function actualizarTextosTurno() {
  $('#lbl-archivo-lista').text('Archivo del turno ' + t + ' (.xlsx/.xls/.csv/.pdf): CURP y nombre');
 }
 function pintarBotonesTurno() {
- const t = turnoActivo;
  actualizarTextosTurno();
- $('#btn-turno-matutino').toggleClass('btn-vinotinto', t === 'Matutino').toggleClass('btn-outline-dark bg-white', t !== 'Matutino');
- $('#btn-turno-vespertino').toggleClass('btn-vinotinto', t === 'Vespertino').toggleClass('btn-outline-dark bg-white', t !== 'Vespertino');
- $('#btn-turno-lector-matutino').toggleClass('btn-vinotinto', t === 'Matutino').toggleClass('btn-outline-dark bg-white', t !== 'Matutino');
- $('#btn-turno-lector-vespertino').toggleClass('btn-vinotinto', t === 'Vespertino').toggleClass('btn-outline-dark bg-white', t !== 'Vespertino');
- ['', '-lector'].forEach(x => { $('#btn-turno' + x + '-matutino').attr('aria-pressed', t === 'Matutino'); $('#btn-turno' + x + '-vespertino').attr('aria-pressed', t === 'Vespertino'); });
- $('#titulo-tabla-orientador').text('Turno ' + t);
+ pintarTurnoElegido();
+ $('#titulo-tabla-orientador').text('Turno ' + turnoActivo);
  sincronizarFiltroLector();
 }
 /* Etiqueta del grupo seleccionado (para subir la lista) y lista de horarios del turno activo */
 function refrescarHorarioForm() {
  if (filtro) $('#lbl-grupo-lista').val(filtro.grado + '° grado - Grupo ' + filtro.grupo + ' (' + turnoActivo + ')');
- renderListaHorarios();
-}
-function setTurno(t) {
- turnoActivo = t;
- pintarBotonesTurno();
- refrescarHorarioForm();
- renderTabla();
- _horSel = {};
  renderListaHorarios();
 }
 function configurarPanelOrientador() {
@@ -3495,7 +3516,6 @@ function configurarPanelOrientador() {
  $('#bloque-horario-control').toggleClass('d-none', !c);
  $('#bloque-visualizar-grupo').toggleClass('d-none', o);
  $('#bloque-mi-grupo-orientador').toggleClass('d-none', !o);
- $('#bloque-turno-panel').toggleClass('d-none', o); // el orientador ve solo el turno de su grupo
  if (c) { renderListaOrientadores();}
  if (o) configurarMiGrupoOrientador();
 }
@@ -3677,7 +3697,7 @@ function gruposCargados() {
   if (m.has(k) || !h || !(h.entrada || h.salida || h.orientadorId)) return;
   const c = parseClave(k); m.set(k, {k: k, grado: Number(c.grado), grupo: Number(c.grupo), turno: c.turno, n: 0});
  });
- return Array.from(m.values()).sort((a, b) => (a.turno === b.turno ? 0 : a.turno === 'Matutino' ? -1 : 1) || a.grado - b.grado || a.grupo - b.grupo);
+ return Array.from(m.values()).filter(g => g.turno === turnoActivo).sort((a, b) => (a.turno === b.turno ? 0 : a.turno === 'Matutino' ? -1 : 1) || a.grado - b.grado || a.grupo - b.grupo);
 }
 function renderGruposCargados() {
  const caja = $('#lista-grupos-cargados');
@@ -3718,9 +3738,9 @@ function borrarGruposCargados(todos) {
  const config = $('#grp-borrar-config').prop('checked');
  const nAlum = elegidos.reduce((t, g) => t + g.n, 0);
  const detalle = elegidos.length <= 8 ? '\n' + elegidos.map(g => '- ' + g.grado + '° grado, grupo ' + g.grupo + ' (' + g.turno + '): ' + g.n + ' alumno(s)').join('\n') : '';
- if (!confirm((todos ? '¿Borrar TODOS los grupos?' : '¿Borrar los ' + elegidos.length + ' grupo(s) seleccionado(s)?') + detalle +
+ if (!confirm((todos ? '¿Borrar TODOS los grupos del turno ' + turnoActivo + '?' : '¿Borrar los ' + elegidos.length + ' grupo(s) seleccionado(s)?') + detalle +
   '\n\nSe eliminarán ' + nAlum + ' alumno(s) y todos sus registros de asistencia de forma permanente' + (config ? ', y también el horario y el orientador(a) de esos grupos' : '') + '. Esta acción no se puede deshacer.')) return;
- if (todos && !confirm('Última confirmación: se borrará TODO el alumnado de los ' + elegidos.length + ' grupos. ¿Continuar?')) return;
+ if (todos && !confirm('Última confirmación: se borrará TODO el alumnado de los ' + elegidos.length + ' grupos del turno ' + turnoActivo + '. ¿Continuar?')) return;
  // Desaparecen de la pantalla al instante; si el servidor no pudo borrarlos, vuelven a aparecer con un aviso
  const claves = new Set(elegidos.map(g => g.k));
  const quitados = db.alumnos.filter(a => claves.has(claveGrupo(a.grado, a.grupo, a.turno)));
@@ -3848,7 +3868,7 @@ function statsGrados(periodo) {
  periodo = periodo || 'hoy';
  const dias = diasDePeriodo(periodo, refStats());
  return [1,2,3].map(g => {
- const l = db.alumnos.filter(a => a.grado === g);
+ const l = db.alumnos.filter(a => a.grado === g && a.turno === turnoActivo);
  let as = 0, re = 0, rs = 0;
  l.forEach(a => dias.forEach(f => { const x = conteoDe(a, f); as += x.as; re += x.re; rs += x.rs; }));
  const base = l.length * dias.length;
@@ -3856,12 +3876,11 @@ function statsGrados(periodo) {
  return {Grado:g + '° grado', gradoNum:g, Alumnos:l.length, Asistencias:as, '% Asistencias':p(as), 'Retardo entrada':re, '% Retardo entrada':p(re), 'Retardo salida':rs, '% Retardo salida':p(rs)};
  });
 }
-/* Comparativa por grupo de un grado. Incluye los grupos de ambos turnos
- (los del vespertino solo aparecen si ya tienen alumnos). */
+/* Comparativa por grupo de un grado, solo del turno elegido (en el vespertino solo salen los grupos con alumnos). */
 function statsPorGrupo(grado, periodo) {
  periodo = periodo || 'hoy';
  const dias = diasDePeriodo(periodo, refStats()), res = [];
- ['Matutino','Vespertino'].forEach(turno => [1,2,3,4].forEach(grupo => {
+ [turnoActivo].forEach(turno => [1,2,3,4].forEach(grupo => {
  const l = db.alumnos.filter(a => a.grado === grado && a.grupo === grupo && a.turno === turno);
  if (!l.length && turno === 'Vespertino') return;
  let as = 0, re = 0, rs = 0;
@@ -3874,7 +3893,7 @@ function statsPorGrupo(grado, periodo) {
 }
 function renderStats() {
  const periodo = $('#sel-periodo-stats').val() || 'hoy';
- $('#subtitulo-periodo-stats').text('Estadísticas de asistencia - ' + tituloPeriodo(periodo, refStats()));
+ $('#subtitulo-periodo-stats').text('Estadísticas de asistencia - Turno ' + turnoActivo + ' - ' + tituloPeriodo(periodo, refStats()));
  const s = statsGrados(periodo), sum = k => s.reduce((t, x) => t + x[k], 0), tot = sum('Alumnos');
  $('#st-total').text(tot);
  $('#st-asis').text(sum('Asistencias') + ' (' + (tot ? Math.round(sum('Asistencias')*100/tot) : 0) + '%)');
@@ -3895,7 +3914,7 @@ function actualizarBotonesGrado() {
  const desactivado = gradoSeleccionado !== null && !sel;
  $('#btn-grado-' + g).toggleClass('seleccionada', sel).toggleClass('grado-desactivado', desactivado);
  });
- $('#lbl-descarga-seleccion').text(gradoSeleccionado ? ('Comparativa de ' + nomGrado[gradoSeleccionado] + ' grado (por grupo y turno, con orientador)') : 'Estadísticas generales (todos los grados)');
+ $('#lbl-descarga-seleccion').text(gradoSeleccionado ? ('Comparativa de ' + nomGrado[gradoSeleccionado] + ' grado (por grupo, con orientador)') : 'Estadísticas generales (todos los grados)');
 }
 function dibujarGraficaAsistencias(s) {
  const ctx = document.getElementById('grafica-asistencias');
@@ -3905,7 +3924,7 @@ function dibujarGraficaAsistencias(s) {
  {label:'Retardo entrada', data: s.map(x => x['Retardo entrada']), backgroundColor:'#dc3545'},
  {label:'Retardo salida', data: s.map(x => x['Retardo salida']), backgroundColor:'#a71d2a'}
  ]};
- const titulo = 'Estadísticas de asistencia - ' + tituloPeriodo($('#sel-periodo-stats').val() || 'hoy', refStats());
+ const titulo = 'Estadísticas de asistencia - Turno ' + turnoActivo + ' - ' + tituloPeriodo($('#sel-periodo-stats').val() || 'hoy', refStats());
  if (!libsOk('Chart')) return;
  if (chartAsistencias) { chartAsistencias.data = data; chartAsistencias.options.plugins.title.text = titulo; chartAsistencias.update(); return; }
  chartAsistencias = new Chart(ctx, { type: 'bar', data: data, options: {
@@ -3978,7 +3997,7 @@ async function descargarGraficas(formato) {
  if (gradoSeleccionado) { if (formato === 'PDF') descargarComparativaGradoPDF(gradoSeleccionado); else await descargarComparativaGradoExcel(gradoSeleccionado); return; }
  const periodo = $('#sel-periodo-stats').val() || 'hoy';
  const s = statsGrados(periodo);
- const tp = tituloPeriodo(periodo, refStats());
+ const tp = 'Turno ' + turnoActivo + ' - ' + tituloPeriodo(periodo, refStats());
  if (formato === 'Excel') {
  if (!libsOk('Chart')) return;
  const filas = s.map(x => ({Grado:x.Grado, Alumnos:x.Alumnos, Asistencias:x.Asistencias, '% Asistencias':x['% Asistencias'], 'Retardo entrada':x['Retardo entrada'], '% Retardo entrada':x['% Retardo entrada'], 'Retardo salida':x['Retardo salida'], '% Retardo salida':x['% Retardo salida']}));
@@ -4010,7 +4029,7 @@ function descargarComparativaGradoPDF(grado) {
  if (!libsOk('Chart')) return;
  const periodo = $('#sel-periodo-stats').val() || 'hoy';
  const datos = statsPorGrupo(grado, periodo);
- const tp = tituloPeriodo(periodo, refStats());
+ const tp = 'Turno ' + turnoActivo + ' - ' + tituloPeriodo(periodo, refStats());
  if (!libsOk('jspdf')) return;
  const d = new window.jspdf.jsPDF();
  d.setFontSize(14); d.text('Comparativa de asistencia - ' + nomGrado[grado] + ' grado - ' + tp, 14, 15);
@@ -4031,7 +4050,7 @@ function descargarComparativaGradoPDF(grado) {
 async function descargarComparativaGradoExcel(grado) {
  if (!libsOk('Chart')) return;
  const periodo = $('#sel-periodo-stats').val() || 'hoy';
- const tp = tituloPeriodo(periodo, refStats());
+ const tp = 'Turno ' + turnoActivo + ' - ' + tituloPeriodo(periodo, refStats());
  const datos = statsPorGrupo(grado, periodo);
  const filas = filasComparativaGrado(grado, datos);
  const imagenes = datos.map(g => imagenDeGrafica(cfgGraficaGrupo(grado, g), 700, 380));
@@ -4383,16 +4402,6 @@ function qrCodigo(curp) {
 const qrValorDe = curp => { const c = qrCodigo(curp); return c ? QR_TEXTO_ESCUELA + 'SICA' + c : ''; };
 const qrImg = valor => (typeof QRious === 'undefined') ? '' : new QRious({value:valor, size:220}).toDataURL();
 const alumnosCred = () => db.alumnos.filter(a => a.grado === credSel.grado && a.grupo === credSel.grupo && a.turno === turnoCred).sort(porApellidos);
-/* CAMBIO: al elegir Matutino/Vespertino abajo, la etiqueta del turno y la
- vista previa (frente y reverso) de arriba cambian al mismo turno. */
-function setTurnoCred(t) {
- turnoCred = t;
- $('#btn-turno-cred-matutino').toggleClass('btn-vinotinto', t === 'Matutino').toggleClass('btn-outline-dark bg-white', t !== 'Matutino');
- $('#btn-turno-cred-vespertino').toggleClass('btn-vinotinto', t === 'Vespertino').toggleClass('btn-outline-dark bg-white', t !== 'Vespertino');
- $('#btn-turno-cred-matutino').attr('aria-pressed', t === 'Matutino'); $('#btn-turno-cred-vespertino').attr('aria-pressed', t === 'Vespertino');
- refrescarPreviewPlantillaOficial();    // cambia la vista previa de frente y reverso
- if (credSel) selCred(credSel.grado, credSel.grupo);
-}
 /* Clic en un grupo: abre su lista. Otro clic al MISMO grupo (con la lista abierta) la cierra y regresa a la vista inicial para elegir otro grupo.
    (selCred, sin toggle, sigue siendo el que refresca la lista cuando cambian los datos.) */
 function clickGrupoCred(grado, grupo) {
@@ -4828,6 +4837,7 @@ $(function () {
  actualizarCredenciales();
  $('#calendario-orientador').val(hoy());
  $('#calendario-stats').val(hoy());
+ pintarTurnoElegido();
  if (window.SICA_SESION) restaurarSesion(window.SICA_SESION);   // solo pide datos al servidor si hay sesión (cero errores 401 al abrir)
  // Todos los equipos consultan al servidor (computadoras cada 3 s, teléfonos cada 5 s) para ver los mismos datos;
  // se pausa si la pestaña está oculta para no gastar datos ni servidor

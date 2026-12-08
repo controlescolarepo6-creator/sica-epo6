@@ -635,11 +635,23 @@ class ControlEscolarController extends Controller
     /** Nombres de orientadores para la pantalla de inicio de sesión (se recalcula solo si la tabla cambió) */
     public static function orientadoresLogin(): array
     {
-        $h = Cache::remember(self::K_ORI_HASH, 5, fn () => DB::table('orientadores')->selectRaw('COUNT(*) c, MAX(updated_at) u')->first());
+        // Turnos que atiende cada orientador(a): la pantalla de inicio de sesión muestra solo los del turno elegido
+        $h = Cache::remember(self::K_ORI_HASH, 5, fn () => [
+            DB::table('orientadores')->selectRaw('COUNT(*) c, MAX(updated_at) u')->first(),
+            DB::table('grupos')->whereNotNull('orientador_id')->select('orientador_id', 'turno')->distinct()
+                ->orderBy('orientador_id')->orderBy('turno')->get()->all(),
+        ]);
 
-        return Cache::remember('sica.orientadores.' . md5(json_encode($h)), 600, fn () => DB::table('orientadores')
-            ->select('id', 'nombre')->orderBy('nombre')->get()
-            ->map(fn ($o) => ['id' => (string) $o->id, 'nombre' => $o->nombre])->values()->all());
+        return Cache::remember('sica.orientadores.v2.' . md5(json_encode($h)), 600, function () use ($h) {
+            $turnos = collect($h[1])->groupBy('orientador_id');
+
+            return DB::table('orientadores')->select('id', 'nombre')->orderBy('nombre')->get()
+                ->map(fn ($o) => [
+                    'id' => (string) $o->id,
+                    'nombre' => $o->nombre,
+                    'turnos' => $turnos->get($o->id, collect())->pluck('turno')->values()->all(),
+                ])->values()->all();
+        });
     }
 
     /**
