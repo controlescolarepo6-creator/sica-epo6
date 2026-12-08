@@ -4,6 +4,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ClavesController;
 use App\Http\Controllers\ControlEscolarController;
 use App\Http\Controllers\PaginasController;
+use App\Http\Controllers\PersonalController;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
@@ -71,6 +72,14 @@ Route::middleware('auth')->group(function () {
     Route::delete('/api/sica/plantilla-oficial/{turno}/{lado}/anterior', [ControlEscolarController::class, 'eliminarPlantillaAnterior'])
         ->middleware(['sica:control', 'pulso:p'])
         ->name('sica.plantilla.anterior');
+
+    // Personal no docente (intendencia): Control Escolar sube la lista de nombres para sus credenciales.
+    // El Encargado solo ve y cambia su turno; el Secretario Escolar, los dos.
+    Route::middleware('sica:control')->prefix('/api/sica/personal')->group(function () {
+        Route::get('/', [PersonalController::class, 'index'])->name('sica.personal');
+        Route::post('/', [PersonalController::class, 'store'])->middleware('throttle:60,1,personal')->name('sica.personal.guardar');
+        Route::delete('/{id}', [PersonalController::class, 'destroy'])->whereNumber('id')->middleware('throttle:60,1,personal')->name('sica.personal.borrar');
+    });
 
     // Contraseñas: solo Control Escolar (cambiar la de cada rol y poner una propia a cada orientador).
     // La pantalla revisa el estado cada ~2.5 segundos: antes compartía el límite de 20 por minuto con las demás acciones,

@@ -457,7 +457,12 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <p class="cct-text m-0 small">C.C.T. <span id="cct-turno">15EBH0008G</span> · Turno <span class="txt-turno-elegido">Matutino</span></p>
  </div>
  </div>
- <div class="d-flex align-items-center gap-2">
+ <div class="d-flex align-items-center gap-2 flex-wrap">
+ <!-- Solo el Secretario Escolar: cambia de turno para ver lo que hace cada Encargado -->
+ <div id="selector-turno-secretario" class="btn-group btn-group-sm d-none" role="group" aria-label="Ver turno">
+  <button type="button" class="btn btn-turno-secretario" data-turno="Matutino" onclick="cambiarTurnoSecretario('Matutino')">Matutino</button>
+  <button type="button" class="btn btn-turno-secretario" data-turno="Vespertino" onclick="cambiarTurnoSecretario('Vespertino')">Vespertino</button>
+ </div>
  <span id="badge-rol-activo" class="badge bg-dark px-3 py-2 fs-6">Rol: --</span>
  <button onclick="recargarSistema(this)" class="btn btn-outline-dark btn-sm rounded-pill px-3 shadow-sm btn-recargar-sistema">
  <span class="txt-recargar">Recargar Sistema</span>
@@ -550,6 +555,19 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <button id="btn-pdf-grupo" onclick="descargarCredencialesPDF()" class="btn btn-vinotinto w-100 py-3 shadow-sm btn-accion-restringida">
  Descargar Credenciales Completas del Grupo (Frente y Reverso)
  </button>
+ <div class="mt-2 p-2 border rounded-3 bg-white">
+ <div class="small fw-semibold mb-1">Para imprimir por separado (primero el frente, luego el reverso):</div>
+ <div class="d-flex align-items-center gap-2 mb-2 flex-wrap"><label class="small m-0" for="sel-voltear">Al voltear la hoja:</label>
+ <select id="sel-voltear" class="form-select form-select-sm" style="max-width:300px">
+ <option value="largo" selected>Por el borde largo (impresión por ambos lados)</option>
+ <option value="corto">Por el borde corto</option>
+ </select></div>
+ <div class="d-flex gap-2 flex-wrap">
+ <button id="btn-pdf-frente" onclick="descargarCredencialesLado('frente')" class="btn btn-vinotinto btn-sm btn-accion-restringida">1. Descargar FRENTE</button>
+ <button id="btn-pdf-reverso" onclick="descargarCredencialesLado('reverso')" class="btn btn-outline-dark btn-sm btn-accion-restringida">2. Descargar REVERSO</button>
+ </div>
+ <div class="form-text">Los dos archivos salen con los alumnos en el mismo orden y lugar: el reverso queda alineado con el frente al imprimir por ambos lados o al voltear la hoja a mano.</div>
+ </div>
  </div>
  <div id="vista-editar-credencial-individual" class="d-none p-4 bg-white rounded-3 border shadow-sm mb-3 col-md-10 mx-auto text-start">
  <div class="d-flex justify-content-between mb-3">
@@ -704,6 +722,21 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <div id="resumen-orientadores" class="small text-muted"></div>
  <div id="estado-sync-orientadores" class="small mt-1"></div>
  <div id="lista-orientadores-actual" class="small mt-2"></div>
+ </div>
+ <!-- SOLO CONTROL ESCOLAR: personal no docente (intendencia, etc.): lista de nombres para sus credenciales -->
+ <div id="bloque-personal-control" class="p-3 bg-light rounded-4 border shadow-sm mb-4 d-none">
+ <h6 class="fw-bold mb-2" style="color:#800020">Personal No Docente <span class="badge bg-secondary ms-2 align-middle txt-turno-activo">Matutino</span></h6>
+ <div class="row g-3 align-items-end mb-2">
+ <div class="col-md-8"><label class="form-label small">Archivo (.xlsx/.xls/.csv/.pdf) con los nombres completos, uno por renglón. Se darán de alta en el turno elegido.</label><input type="file" id="archivo-personal" class="form-control form-control-sm" accept=".xlsx,.xls,.csv,.pdf"></div>
+ <div class="col-md-4"><button onclick="subirPersonal()" class="btn btn-vinotinto btn-sm w-100 py-2 fw-semibold">Subir Personal</button></div>
+ </div>
+ <div id="resumen-personal" class="small text-muted"></div>
+ <div id="lista-personal-actual" class="small mt-2"></div>
+ <div class="d-flex gap-2 flex-wrap mt-2">
+ <button id="btn-personal-frente" onclick="descargarCredencialesPersonal('frente')" class="btn btn-vinotinto btn-sm">Descargar credenciales: FRENTE</button>
+ <button id="btn-personal-reverso" onclick="descargarCredencialesPersonal('reverso')" class="btn btn-outline-dark btn-sm">Descargar credenciales: REVERSO</button>
+ </div>
+ <div class="form-text">En las credenciales del personal no docente, grado y grupo llevan un guion (-).</div>
  </div>
  <!-- SOLO CONTROL ESCOLAR: horario de entrada/salida y orientador del grupo -->
  <div id="bloque-horario-control" class="p-3 bg-light rounded-4 border shadow-sm mb-4 d-none">
@@ -2001,6 +2034,26 @@ function pintarTurnoElegido() {
  $('.btn-turno-inicio').each(function () { const on = this.dataset.turno === turnoMarcado; $(this).toggleClass('btn-vinotinto', on).toggleClass('btn-outline-dark bg-white', !on).attr('aria-pressed', on); });
  $('.txt-turno-elegido').text(turnoActivo);
  $('#cct-turno').text(CCT_TURNO[turnoActivo]);
+}
+/* Secretario Escolar: botones Matutino / Vespertino dentro del sistema para ver (y administrar) lo de cada turno sin cerrar sesión */
+function pintarSelectorTurnoSecretario() {
+ const visible = rolActivo === 'control' && !turnoSesion;
+ $('#selector-turno-secretario').toggleClass('d-none', !visible);
+ $('.btn-turno-secretario').each(function () { const on = this.dataset.turno === turnoActivo; $(this).toggleClass('btn-vinotinto', on).toggleClass('btn-outline-dark', !on).attr('aria-pressed', on); });
+}
+function cambiarTurnoSecretario(t) {
+ if (rolActivo !== 'control' || turnoSesion || (t !== 'Matutino' && t !== 'Vespertino') || t === turnoActivo) return;
+ turnoMarcado = turnoActivo = turnoCred = t;
+ try { sessionStorage.setItem('sica_turno', t); localStorage.setItem('sica_turno', t); } catch (e) {}
+ // Se limpia lo que hubiera quedado seleccionado del otro turno y se vuelve a dibujar todo con los datos del turno elegido
+ filtro = null; gradoSeleccionado = null; _horSel = {}; _grpSel = new Set(); _grpHtml = '';
+ [1,2,3].forEach(g => $('#sel-grado-' + g).val(''));
+ $('#lbl-grupo-lista').val('Selecciona grado y grupo arriba');
+ cerrarGrupoCred();
+ pintarBotonesTurno();
+ renderTabla();
+ renderListaHorarios(); renderListaOrientadores(); renderGruposCargados(); renderPersonal();
+ pintarSelectorTurnoSecretario();
 }
 function elegirTurnoInicio(t) {
  turnoMarcado = turnoActivo = turnoCred = t;
@@ -3510,6 +3563,7 @@ function apagarCamaraFija() { if (scanners['cam-fija']) toggleCamaraFija(); }
 function actualizarTextosTurno() {
  const t = turnoActivo;
  $('.txt-turno-activo').text(t);
+ if (typeof renderPersonal === 'function') renderPersonal();
  $('#lbl-archivo-orientadores').text('Archivo del turno ' + t + ' (.xlsx/.xls/.csv/.pdf): Nombre completo, Grado, Grupo y Turno, en cualquier orden (el turno es opcional; si no lo pones se usa ' + t + ')');
  $('#lbl-archivo-lista').text('Archivo del turno ' + t + ' (.xlsx/.xls/.csv/.pdf): CURP y nombre');
 }
@@ -3525,10 +3579,13 @@ function refrescarHorarioForm() {
  renderListaHorarios();
 }
 function configurarPanelOrientador() {
+ pintarSelectorTurnoSecretario();
  const c = rolActivo === 'control';
  const o = rolActivo === 'orientador';
  $('#bloque-camara-orientador').toggleClass('d-none', c);
  $('#bloque-orientadores-control').toggleClass('d-none', !c);
+ $('#bloque-personal-control').toggleClass('d-none', !c);
+ if (c) cargarPersonal();
  $('#bloque-listas-orientador').toggleClass('d-none', !c);
  $('#bloque-grupos-cargados').toggleClass('d-none', !c);
  if (c) renderGruposCargados();
@@ -4530,6 +4587,8 @@ function actualizarVistaPreviaCredencial() {
 /* Datos que se escriben sobre la plantilla (Word o PDF). El nombre va como se guardó:
    Apellido paterno, Apellido materno y Nombre(s). */
 function datosCredencial(a) {
+ // Personal no docente: no tiene grado ni grupo (ni CURP ni QR): en esos renglones va un guion
+ if (a.personal) return {nombre: a.nombre || '', curp: '-', qr: '', conQR: false, grado: '-', grupo: '-', turno: a.turno || ''};
  return {
   // En la vista previa de edición lo vacío se deja vacío; en el PDF y en la lista se avisa con (SIN NOMBRE) / (SIN CURP)
   nombre: a.nombre || (a.vistaPrevia ? '' : '(SIN NOMBRE)'), curp: a.curp || (a.vistaPrevia ? '' : '(SIN CURP)'),
@@ -4599,6 +4658,130 @@ function planHoja(hoja, f, r) {
  if (mejor.n < 1) { mejor.cols = 1; mejor.rows = 1; mejor.n = 1; }
  return Object.assign({margen: margen, sep: sep, junto: junto}, mejor);
 }
+/* Una sola cara por archivo (todos los frentes, o todos los reversos) para imprimir en dos pasadas.
+   El reverso se acomoda en ESPEJO (como se ve al voltear la hoja) para que cada reverso quede justo detrás de su frente.
+   Los dos archivos llevan los mismos alumnos, en el mismo orden y con las mismas credenciales por hoja. */
+function imagenLado(a, lado) {
+ const mR = plantillaDe(a.turno, 'reverso');
+ if (!mR || !plantillaDe(a.turno, lado)) return null;
+ const c = document.createElement('canvas');
+ pintarCredencialCanvas(c, a, lado, null, 1100);
+ return {img: c.toDataURL('image/jpeg', 0.92), w: mR.ancho * PT_A_MM, h: mR.alto * PT_A_MM};   // mismo tamaño en las dos caras
+}
+function generarPDFLado(alumnos, nombreArchivo, boton, textoBoton, lado, onFin) {
+ if (!libsOk('jspdf') || !libsOk('SicaDocx')) return;
+ const t0 = alumnos[0].turno || 'Matutino';
+ if (!plantillaDe(t0, 'frente') || !plantillaDe(t0, 'reverso')) {
+  alert('La plantilla de este turno todavía no está lista. ' + (errorPlantilla[t0 + '-frente'] || errorPlantilla[t0 + '-reverso'] || 'Espera unos segundos e inténtalo de nuevo.'));
+  return;
+ }
+ const $b = boton ? $(boton) : null;
+ const liberar = () => { if ($b) $b.prop('disabled', false).text(textoBoton); };
+ let d, hoja, primera, cols, rows, n, x0;
+ const margen = 8, sep = 5;
+ const corto = $('#sel-voltear').val() === 'corto';
+ try {
+  hoja = hojaElegida();
+  primera = imagenLado(alumnos[0], lado);
+  cols = Math.max(1, Math.floor((hoja.w - 2 * margen + sep) / (primera.w + sep)));
+  rows = Math.max(1, Math.floor((hoja.h - 2 * margen + sep) / (primera.h + sep)));
+  n = cols * rows;
+  x0 = Math.max((hoja.w - (cols * primera.w + (cols - 1) * sep)) / 2, 0);
+  d = new window.jspdf.jsPDF({unit: 'mm', format: [hoja.w, hoja.h], orientation: 'portrait'});
+ } catch (e) {
+  alert('No se pudo preparar el PDF: ' + (e && e.message ? e.message : e));
+  return;
+ }
+ if ($b) $b.prop('disabled', true);
+ let i = 0;
+ const poner = () => {
+  const im = i === 0 ? primera : imagenLado(alumnos[i], lado);
+  const pos = i % n;
+  if (i > 0 && pos === 0) d.addPage([hoja.w, hoja.h], 'portrait');
+  let col = pos % cols, fila = Math.floor(pos / cols);
+  if (lado === 'reverso') { if (corto) fila = rows - 1 - fila; else col = cols - 1 - col; }   // espejo según por dónde se voltea la hoja
+  const y0 = Math.max((hoja.h - (rows * primera.h + (rows - 1) * sep)) / 2, 0);
+  d.addImage(im.img, 'JPEG', x0 + col * (primera.w + sep), y0 + fila * (primera.h + sep), im.w, im.h);
+  i++;
+ };
+ const terminar = () => { d.save(nombreArchivo); liberar(); if (onFin) onFin(); };
+ const falla = e => { liberar(); alert('No se pudo generar el PDF: ' + (e && e.message ? e.message : e)); };
+ const paso = () => {
+  try {
+   if (i >= alumnos.length) return terminar();
+   poner();
+   if ($b && alumnos.length > 15) $b.text('Generando PDF… ' + i + ' de ' + alumnos.length);
+   setTimeout(paso, 0);
+  } catch (e) { falla(e); }
+ };
+ paso();
+}
+function descargarCredencialesLado(lado) {
+ if (!permisoPermite()) return;
+ const l = alumnosCred().filter(a => a.curp);
+ if (!l.length) { alert('No hay alumnos con CURP asignado en este grupo. Sube primero la lista con CURP y nombre completo.'); return; }
+ const etiqueta = lado === 'frente' ? '1. Descargar FRENTE' : '2. Descargar REVERSO';
+ generarPDFLado(l, 'credenciales_' + lado + '_' + nomGrado[credSel.grado] + '_' + credSel.grupo + '_' + turnoCred + '.pdf',
+  document.getElementById('btn-pdf-' + lado), etiqueta, lado);
+}
+
+/* ============ PERSONAL NO DOCENTE ============ */
+let personalLista = [];
+function cargarPersonal() {
+ return fetchT('/api/sica/personal', {headers: {'Accept': 'application/json'}}, 15000)
+  .then(r => r.ok ? r.json() : null).then(d => { if (d && d.ok) { personalLista = d.personal || []; renderPersonal(); } })
+  .catch(() => {});
+}
+function renderPersonal() {
+ const caja = $('#lista-personal-actual');
+ if (!caja.length) return;
+ const abierta = caja.find('details').prop('open');
+ const lista = personalLista.filter(p => p.turno === turnoActivo).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+ if (!lista.length) { caja.html('<span class="text-muted">Aún no hay personal no docente del turno ' + esc(turnoActivo) + '.</span>'); return; }
+ const filas = lista.map(p => '<div class="ori-item"><div class="fw-semibold">' + esc(p.nombre) + '</div>' +
+  '<button type="button" data-p="' + esc(p.id) + '" onclick="eliminarPersonal(this.dataset.p)" class="btn btn-outline-danger btn-sm">Eliminar</button></div>').join('');
+ caja.html('<details class="ori-desplegable"' + (abierta ? ' open' : '') + '><summary>Ver personal no docente del turno ' + esc(turnoActivo) + ' (' + lista.length + ')</summary><div class="ori-lista">' + filas + '</div></details>');
+}
+function llamarPersonal(url, metodo, cuerpo) {
+ return fetchT(url, {method: metodo, headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') || ''}, body: cuerpo ? JSON.stringify(cuerpo) : undefined}, 20000)
+  .then(r => r.json().catch(() => ({})).then(d => ({...d, ok: r.ok && d.ok !== false, status: r.status})));
+}
+function subirPersonal() {
+ if (!permisoPermite()) return;
+ const inp = $('#archivo-personal')[0];
+ if (!inp.files.length) { alert('Selecciona un archivo con los nombres del personal no docente.'); return; }
+ const esEnc = r => /^(nombre|nombres|nombre completo|personal)/.test(norm(ORI_CEL(r)[0] || ''));
+ leerFilasVarios(inp, ['xlsx', 'xls', 'csv', 'pdf'], esEnc, rows => {
+  rows = rows.filter(r => r && r.some(x => x != null && String(x).trim() !== ''));
+  if (rows.length && esEnc(rows[0])) rows.shift();
+  const nombres = rows.map(r => (ORI_CEL(r).find(Boolean) || '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  if (!nombres.length) { alert('El archivo no trae nombres. Pon un nombre completo por renglón.'); return; }
+  if (!confirm('¿Dar de alta ' + nombres.length + ' nombre(s) de personal no docente en el turno ' + turnoActivo + '?')) return;
+  llamarPersonal('/api/sica/personal', 'POST', {nombres: nombres, turno: turnoActivo}).then(d => {
+   if (!d.ok) { alert(d.mensaje || 'No se pudo guardar la lista.'); return; }
+   $('#resumen-personal').text('Nuevos: ' + d.nuevos + '. Ya existían: ' + d.existentes + '.');
+   $('#archivo-personal').val('');
+   cargarPersonal();
+  }).catch(() => alert('No se pudo guardar la lista. Revisa tu conexión e inténtalo de nuevo.'));
+ }, msg => alert(msg));
+}
+function eliminarPersonal(id) {
+ const p = personalLista.find(x => x.id === id);
+ if (!p || !confirm('¿Eliminar a ' + p.nombre + ' de la lista de personal no docente?')) return;
+ llamarPersonal('/api/sica/personal/' + encodeURIComponent(id), 'DELETE').then(d => {
+  if (!d.ok) { alert(d.mensaje || 'No se pudo eliminar.'); return; }
+  cargarPersonal();
+ }).catch(() => alert('No se pudo eliminar. Revisa tu conexión.'));
+}
+function descargarCredencialesPersonal(lado) {
+ if (!permisoPermite()) return;
+ const l = personalLista.filter(p => p.turno === turnoActivo).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+  .map(p => ({personal: true, nombre: p.nombre, curp: '', turno: p.turno, grado: '', grupo: ''}));
+ if (!l.length) { alert('Primero sube la lista del personal no docente de este turno.'); return; }
+ generarPDFLado(l, 'credenciales_personal_' + lado + '_' + turnoActivo + '.pdf', document.getElementById('btn-personal-' + lado),
+  lado === 'frente' ? 'Descargar credenciales: FRENTE' : 'Descargar credenciales: REVERSO', lado);
+}
+
 function generarPDFCredenciales(alumnos, nombreArchivo, boton, textoBoton, onFin) {
  if (!libsOk('jspdf') || !libsOk('SicaDocx')) return;
  const t0 = alumnos[0].turno || 'Matutino';
