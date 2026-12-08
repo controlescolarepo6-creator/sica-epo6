@@ -1,0 +1,24 @@
+REGISTROS DE PRUEBA PARA LA DEMOSTRACION (SICA-EPO6)
+
+1. Copia la carpeta "app" de este zip dentro de C:\xampp\htdocs\sica-epo6
+   (si pregunta si combinar carpetas, di que si; solo agrega un archivo:
+   app\Console\Commands\DemoAsistencias.php).
+
+2. Enciende MySQL en XAMPP.
+
+3. En la terminal de VS Code (dentro de sica-epo6) escribe:
+   php artisan sica:demo-asistencias
+   y confirma con Enter.
+   Genera asistencias, retardos y salidas del 26 de octubre hasta hoy
+   para los alumnos ya cargados. Los dias sin registro cuentan como faltas.
+
+4. Recarga el sistema en el navegador.
+
+OTROS COMANDOS
+- Solo un grupo:               php artisan sica:demo-asistencias --grupo=1
+- Borrar y generar de nuevo:   php artisan sica:demo-asistencias --limpiar --semilla=7
+- Solo borrar los registros:   php artisan sica:demo-asistencias --borrar
+- Cambiar fecha de inicio:     --desde=2026-10-28
+- Dias sin clases:             --omitir=2026-11-02,2026-11-16,2026-11-27
+
+Al borrar un alumno o un grupo desde el sistema, sus asistencias tambien se borran.
