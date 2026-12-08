@@ -270,8 +270,8 @@ class AuthController extends Controller
         if ($incluirEstado) {
             $datos['estado'] = app(ControlEscolarController::class)->paraPagina();
 
-            if ($u->esSecretario()) {   // las contraseñas las administra solo el Secretario Escolar
-                $claves = ClavesController::datos();
+            if ($u->rol === 'control') {   // Secretario: todas las contraseñas; Encargado: solo las de Director, Subdirector y orientadores de su turno
+                $claves = ClavesController::datos($u->turnoLimitado());
                 $datos['claves'] = ['etag' => ClavesController::etag($claves), 'datos' => $claves];
             }
         }

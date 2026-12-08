@@ -79,13 +79,15 @@ Route::middleware('auth')->group(function () {
         Route::get('/', [PersonalController::class, 'index'])->name('sica.personal');
         Route::get('/reporte', [PersonalController::class, 'reporte'])->middleware('throttle:120,1,personal-reporte')->name('sica.personal.reporte');
         Route::post('/', [PersonalController::class, 'store'])->middleware('throttle:60,1,personal')->name('sica.personal.guardar');
+        Route::put('/{id}', [PersonalController::class, 'update'])->whereNumber('id')->middleware('throttle:60,1,personal')->name('sica.personal.editar');
         Route::delete('/{id}', [PersonalController::class, 'destroy'])->whereNumber('id')->middleware('throttle:60,1,personal')->name('sica.personal.borrar');
     });
 
-    // Contraseñas: solo Control Escolar (cambiar la de cada rol y poner una propia a cada orientador).
+    // Contraseñas: Control Escolar. El Secretario Escolar cambia todas (también las de los Encargados); cada Encargado solo las del Director,
+    // el Subdirector y los orientadores de su turno (lo revisa ClavesController).
     // La pantalla revisa el estado cada ~2.5 segundos: antes compartía el límite de 20 por minuto con las demás acciones,
     // se agotaba en medio minuto y entonces desbloquear o guardar fallaban o tardaban. Ahora cada cosa tiene su propio límite.
-    Route::middleware('sica:secretario')->prefix('/api/sica/claves')->group(function () {
+    Route::middleware('sica:control')->prefix('/api/sica/claves')->group(function () {
         Route::get('/', [ClavesController::class, 'index'])->middleware('throttle:300,1,claves-leer')->name('sica.claves');
 
         Route::middleware(['throttle:90,1,claves', 'pulso:c'])->group(function () {

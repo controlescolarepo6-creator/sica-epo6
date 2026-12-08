@@ -19,8 +19,8 @@ class PaginasController extends Controller
             // Si ya inició sesión, todos los datos van dentro de la página: al recargar entra sin esperar
             'estado' => $u ? app(ControlEscolarController::class)->paraPagina() : null,
             // Control Escolar: el estado de las contraseñas también viene en la página (el panel abre ya con todo listo)
-            'claves' => ($u && $u->esSecretario())
-                ? ['etag' => ClavesController::etag($c = ClavesController::datos()), 'datos' => $c]
+            'claves' => ($u && $u->rol === 'control')
+                ? ['etag' => ClavesController::etag($c = ClavesController::datos($u->turnoLimitado())), 'datos' => $c]
                 : null,
         ]);
     }

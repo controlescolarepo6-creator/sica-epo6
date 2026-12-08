@@ -525,4 +525,43 @@ class SicaClavesTest extends TestCase
         $this->assertNull(collect($r->json('roles'))->firstWhere('rol', 'subdirector')['olvido_at']);
         $this->assertNotNull($r->json('orientadores.0.olvido_at'));
     }
+
+    public function test_el_encargado_solo_cambia_claves_de_director_subdirector_y_orientadores_de_su_turno(): void
+    {
+        $ana = Orientador::create(['nombre' => 'ANA DEL MATUTINO']);
+        $beto = Orientador::create(['nombre' => 'BETO DEL VESPERTINO']);
+        \App\Models\Grupo::create(['grado' => 1, 'nombre' => '1° 1', 'turno' => 'Matutino', 'orientador_id' => $ana->id]);
+        \App\Models\Grupo::create(['grado' => 1, 'nombre' => '1° 2', 'turno' => 'Vespertino', 'orientador_id' => $beto->id]);
+        $mat = fn () => $this->actingAs(User::where('email', 'encargado.matutino@epo6.edu.mx')->firstOrFail());
+        $clave = ['password' => 'NuevaClave2026', 'password_confirmation' => 'NuevaClave2026'];
+
+        // Puede: Director, Subdirector y los orientadores de su turno
+        $mat()->postJson('/api/sica/claves/rol', ['rol' => 'director'] + $clave)->assertOk();
+        $mat()->postJson('/api/sica/claves/rol', ['rol' => 'subdirector', 'password' => 'OtraClave2026', 'password_confirmation' => 'OtraClave2026'])->assertOk();
+        $mat()->postJson('/api/sica/claves/orientador', ['orientador_id' => $ana->id, 'password' => 'ClaveAna2026x', 'password_confirmation' => 'ClaveAna2026x'])->assertOk();
+
+        // No puede: la del orientador de otro turno, la general de orientadores, ni ninguna de Control Escolar (la suya, la del otro Encargado, la del Secretario)
+        $mat()->postJson('/api/sica/claves/orientador', ['orientador_id' => $beto->id, 'password' => 'ClaveBeto2026x', 'password_confirmation' => 'ClaveBeto2026x'])->assertStatus(403);
+        $mat()->postJson("/api/sica/claves/orientador/{$beto->id}/borrar")->assertStatus(403);
+        $mat()->postJson('/api/sica/claves/rol', ['rol' => 'orientador', 'password' => 'ClaveGral2026x', 'password_confirmation' => 'ClaveGral2026x'])->assertStatus(403);
+        $mat()->postJson('/api/sica/claves/rol', ['rol' => 'control', 'turno' => 'Vespertino', 'password' => 'ClaveVesp2026x', 'password_confirmation' => 'ClaveVesp2026x'])->assertStatus(403);
+        $mat()->postJson('/api/sica/claves/rol', ['rol' => 'control', 'password' => 'ClaveMia2026x', 'password_confirmation' => 'ClaveMia2026x', 'password_actual' => 'prepa06'])->assertStatus(403);
+
+        // Solo ve lo que le toca
+        $r = $mat()->getJson('/api/sica/claves')->assertOk();
+        $this->assertEqualsCanonicalizing(['director', 'subdirector'], collect($r->json('roles'))->pluck('rol')->all());
+        $this->assertSame(['ANA DEL MATUTINO'], collect($r->json('orientadores'))->pluck('nombre')->all());
+    }
+
+    public function test_solo_el_secretario_cambia_la_clave_de_un_encargado(): void
+    {
+        $clave = ['password' => 'ClaveVesp2026x', 'password_confirmation' => 'ClaveVesp2026x'];
+        $this->como('control')->postJson('/api/sica/claves/rol', ['rol' => 'control', 'turno' => 'Vespertino'] + $clave)->assertOk();
+
+        $enc = User::where('email', 'encargado.vespertino@epo6.edu.mx')->first();
+        $this->assertTrue(Hash::check('ClaveVesp2026x', $enc->password));
+        // La del Secretario y la del otro Encargado no se tocaron
+        $this->assertTrue(Hash::check('prepa06', User::where('email', 'encargado.matutino@epo6.edu.mx')->value('password')));
+        $this->assertTrue(Hash::check('prepa06', User::where('email', 'control.escolar@epo6.edu.mx')->value('password')));
+    }
 }

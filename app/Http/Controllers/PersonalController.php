@@ -145,6 +145,54 @@ class PersonalController extends Controller
         ]);
     }
 
+    /**
+     * Corrige el nombre y la CURP de una persona (por ejemplo, una CURP mal escrita en la lista). Su credencial y su QR se hacen con estos datos.
+     * El Encargado solo edita a su personal de turno. La CURP no se puede repetir.
+     */
+    public function update(Request $request, int $id): JsonResponse
+    {
+        $d = $request->validate([
+            'nombre' => 'required|string|max:150',
+            'curp'   => 'nullable|string|max:40',
+        ], ['nombre.required' => 'Escribe el nombre completo.']);
+
+        $p = PersonalNoDocente::find($id);
+
+        if (!$p) {
+            return response()->json(['ok' => false, 'mensaje' => 'Esa persona ya no existe.'], 404);
+        }
+
+        $limite = $request->user()->turnoLimitado();
+        if ($limite !== null && $p->turno !== $limite) {
+            return response()->json(['ok' => false, 'mensaje' => 'Tu cuenta solo puede cambiar el personal de su turno.'], 403);
+        }
+
+        $nombre = trim(preg_replace('/\s+/u', ' ', $d['nombre']));
+        $curp = strtoupper(preg_replace('/\s+/', '', (string) ($d['curp'] ?? '')));
+
+        if ($nombre === '') {
+            return response()->json(['ok' => false, 'mensaje' => 'Escribe el nombre completo.'], 422);
+        }
+        if ($curp !== '' && (strlen($curp) !== self::CURP_LARGO || !preg_match('/^[A-Z0-9Ñ&]+$/u', $curp))) {
+            return response()->json(['ok' => false, 'mensaje' => 'La CURP debe tener exactamente ' . self::CURP_LARGO . ' caracteres (letras y números).'], 422);
+        }
+        if ($curp !== '' && PersonalNoDocente::where('curp', $curp)->where('id', '!=', $p->id)->exists()) {
+            return response()->json(['ok' => false, 'mensaje' => 'Esa CURP ya pertenece a otra persona del personal no docente.'], 422);
+        }
+        if (PersonalNoDocente::where('nombre', $nombre)->where('turno', $p->turno)->where('id', '!=', $p->id)->exists()) {
+            return response()->json(['ok' => false, 'mensaje' => 'Ya hay otra persona con ese nombre en el turno.'], 422);
+        }
+
+        // Una persona que ya tenía CURP no puede quedarse sin ella desde aquí (perdería su QR sin querer)
+        if ($curp === '' && (string) $p->curp !== '') {
+            return response()->json(['ok' => false, 'mensaje' => 'Esta persona ya tiene CURP: corrígela, no la borres.'], 422);
+        }
+
+        $p->update(['nombre' => $nombre, 'curp' => $curp === '' ? null : $curp]);
+
+        return response()->json(['ok' => true, 'persona' => ['id' => (string) $p->id, 'nombre' => $p->nombre, 'curp' => (string) $p->curp, 'turno' => $p->turno]]);
+    }
+
     public function destroy(Request $request, int $id): JsonResponse
     {
         $p = PersonalNoDocente::find($id);

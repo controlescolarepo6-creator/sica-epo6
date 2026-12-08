@@ -67,7 +67,7 @@ class ClavesController extends Controller
      */
     public function index(Request $request): JsonResponse|Response
     {
-        $datos = self::datos();
+        $datos = self::datos($request->user()->turnoLimitado());
 
         // Marca de versión: Control Escolar consulta esto cada pocos segundos para ver quién pulsó "¿Olvidaste tu contraseña?".
         // Si nada cambió se responde "sin cambios" (304) y la pantalla no se vuelve a dibujar.
@@ -86,13 +86,17 @@ class ClavesController extends Controller
         return '"' . md5(json_encode($datos)) . '"';
     }
 
-    /** Estado de las contraseñas: lo usan /api/sica/claves y el inicio de sesión de Control Escolar (así ya viene cargado). */
-    public static function datos(): array
+    /**
+     * Estado de las contraseñas: lo usan /api/sica/claves y el inicio de sesión de Control Escolar (así ya viene cargado).
+     * Con $turno (Encargado de turno) solo salen el Director, el Subdirector y los orientadores que tienen algún grupo en ese turno;
+     * sin $turno (Secretario Escolar) sale todo.
+     */
+    public static function datos(?string $turno = null): array
     {
         return [
             'ok' => true,
             'roles' => User::select('rol', 'password', 'olvido_at')
-                ->whereIn('rol', ['director', 'subdirector', 'orientador'])->get()
+                ->whereIn('rol', $turno ? ['director', 'subdirector'] : ['director', 'subdirector', 'orientador'])->get()
                 ->map(fn ($u) => [
                     'rol'       => $u->rol,
                     'borrada'   => (string) $u->getAuthPassword() === '',
@@ -100,7 +104,9 @@ class ClavesController extends Controller
                     'olvido_at' => $u->olvido_at ? (string) $u->olvido_at : null,
                 ])
                 ->values(),
-            'orientadores' => Orientador::select('id', 'nombre', 'password', 'olvido_at')->orderBy('nombre')->get()
+            'orientadores' => Orientador::select('id', 'nombre', 'password', 'olvido_at')
+                ->when($turno, fn ($q) => $q->whereIn('id', DB::table('grupos')->where('turno', $turno)->whereNotNull('orientador_id')->select('orientador_id')))
+                ->orderBy('nombre')->get()
                 ->map(fn ($o) => [
                     'id'        => (string) $o->id,
                     'nombre'    => $o->nombre,
@@ -112,23 +118,56 @@ class ClavesController extends Controller
         ];
     }
 
-    /** Cambia la contraseña de la cuenta de un rol. */
+    /**
+     * Quién puede cambiar qué contraseña:
+     *  - Secretario Escolar: todas (incluidas las de los dos Encargados de turno).
+     *  - Encargado de turno: solo Director, Subdirector y los orientadores que tienen grupo en SU turno.
+     *    No cambia la del otro Encargado, ni la del Secretario, ni la suya, ni la general del rol Orientador.
+     */
+    private function rolPermitido(Request $request, string $rol): bool
+    {
+        return $request->user()->turnoLimitado() === null || in_array($rol, ['director', 'subdirector'], true);
+    }
+
+    private function orientadorPermitido(Request $request, int $orientadorId): bool
+    {
+        $turno = $request->user()->turnoLimitado();
+
+        return $turno === null || DB::table('grupos')->where('orientador_id', $orientadorId)->where('turno', $turno)->exists();
+    }
+
+    private function sinPermiso(): JsonResponse
+    {
+        return response()->json(['ok' => false, 'mensaje' => 'Tu cuenta solo puede cambiar las contraseñas del Director, del Subdirector y de los orientadores de tu turno.'], 403);
+    }
+
+    /** Cambia la contraseña de la cuenta de un rol (o, el Secretario, la de un Encargado de turno con 'turno'). */
     public function rol(Request $request): JsonResponse
     {
         $d = $request->validate([
             'rol'             => ['required', Rule::in(self::ROLES)],
+            'turno'           => ['nullable', Rule::in(['Matutino', 'Vespertino'])],
             'password'        => self::reglasClave(),
             'password_actual' => ['nullable', 'string', 'max:200'],
         ], self::MENSAJES);
 
-        $usuario = $d['rol'] === 'control' ? $request->user() : User::where('rol', $d['rol'])->first();   // 'control' = mi propia cuenta (hay Secretario y un Encargado por turno)
+        if (!$this->rolPermitido($request, $d['rol'])) {
+            return $this->sinPermiso();
+        }
+
+        // 'control' sin turno = mi propia cuenta (el Secretario); 'control' con turno = la cuenta del Encargado de ese turno (solo el Secretario llega aquí)
+        $esEncargado = $d['rol'] === 'control' && !empty($d['turno']);
+        $propia = $d['rol'] === 'control' && !$esEncargado;
+        $usuario = $esEncargado
+            ? User::where('rol', 'control')->where('turno', $d['turno'])->first()
+            : ($propia ? $request->user() : User::where('rol', $d['rol'])->first());
 
         if (!$usuario) {
             return response()->json(['ok' => false, 'mensaje' => 'No existe la cuenta de ese rol.'], 404);
         }
 
         // Para cambiar su propia contraseña, Control Escolar confirma primero la actual
-        if ($d['rol'] === 'control' && !Hash::check($d['password_actual'] ?? '', $usuario->getAuthPassword())) {
+        if ($propia && !Hash::check($d['password_actual'] ?? '', $usuario->getAuthPassword())) {
             return response()->json(['ok' => false, 'mensaje' => 'La contraseña actual no es correcta.'], 422);
         }
 
@@ -144,7 +183,7 @@ class ClavesController extends Controller
         // Cierra las sesiones abiertas de esa cuenta (en Control Escolar, menos la actual)
         DB::table('sessions')
             ->where('user_id', $usuario->id)
-            ->when($d['rol'] === 'control', fn ($q) => $q->where('id', '!=', $request->session()->getId()))
+            ->when($propia, fn ($q) => $q->where('id', '!=', $request->session()->getId()))
             ->delete();
 
         return response()->json(['ok' => true]);
@@ -157,6 +196,10 @@ class ClavesController extends Controller
             'orientador_id' => ['required', 'integer', 'exists:orientadores,id'],
             'password'      => self::reglasClave(),
         ], self::MENSAJES);
+
+        if (!$this->orientadorPermitido($request, (int) $d['orientador_id'])) {
+            return $this->sinPermiso();
+        }
 
         if ($this->laUsaOtraCuenta($d['password'], null)) {
             return response()->json(['ok' => false, 'mensaje' => 'Esa contraseña ya la usa un rol. Elige una distinta.'], 422);
@@ -172,8 +215,12 @@ class ClavesController extends Controller
     }
 
     /** Quita la contraseña personal: el orientador vuelve a entrar con la contraseña general del rol Orientador (y se desbloquea). */
-    public function quitarOrientador(Orientador $orientador): JsonResponse
+    public function quitarOrientador(Request $request, Orientador $orientador): JsonResponse
     {
+        if (!$this->orientadorPermitido($request, $orientador->id)) {
+            return $this->sinPermiso();
+        }
+
         $orientador->password = null;
         $orientador->olvido_at = null;
         $orientador->save();
@@ -193,6 +240,9 @@ class ClavesController extends Controller
         if (!in_array($rol, ['director', 'subdirector', 'orientador'], true)) {
             return response()->json(['ok' => false, 'mensaje' => 'Esa cuenta no se puede borrar desde aquí.'], 422);
         }
+        if (!$this->rolPermitido($request, $rol)) {
+            return $this->sinPermiso();
+        }
 
         // Se actualiza o borra directo (antes se buscaba la cuenta primero, lo que era una consulta más)
         DB::table('users')->where('rol', $rol)->update(['password' => '', 'remember_token' => null]);
@@ -202,8 +252,12 @@ class ClavesController extends Controller
     }
 
     /** Borra la contraseña de un orientador: no podrá entrar (ni con la general) hasta que le generen una nueva. */
-    public function borrarOrientador(Orientador $orientador): JsonResponse
+    public function borrarOrientador(Request $request, Orientador $orientador): JsonResponse
     {
+        if (!$this->orientadorPermitido($request, $orientador->id)) {
+            return $this->sinPermiso();
+        }
+
         DB::table('orientadores')->where('id', $orientador->id)->update(['password' => '']);
 
         return response()->json(['ok' => true]);
@@ -214,10 +268,13 @@ class ClavesController extends Controller
      * (por ejemplo, si alguien lo marcó por error o por broma). Si la contraseña está borrada, sigue sin entrar
      * hasta que se genere una nueva.
      */
-    public function desbloquearRol(string $rol): JsonResponse
+    public function desbloquearRol(Request $request, string $rol): JsonResponse
     {
         if (!in_array($rol, ['director', 'subdirector', 'orientador'], true)) {
             return response()->json(['ok' => false, 'mensaje' => 'Esa cuenta no se bloquea.'], 422);
+        }
+        if (!$this->rolPermitido($request, $rol)) {
+            return $this->sinPermiso();
         }
 
         DB::table('users')->where('rol', $rol)->update(['olvido_at' => null]);
@@ -226,8 +283,12 @@ class ClavesController extends Controller
         return response()->json(['ok' => true]);
     }
 
-    public function desbloquearOrientador(Orientador $orientador): JsonResponse
+    public function desbloquearOrientador(Request $request, Orientador $orientador): JsonResponse
     {
+        if (!$this->orientadorPermitido($request, $orientador->id)) {
+            return $this->sinPermiso();
+        }
+
         DB::table('orientadores')->where('id', $orientador->id)->update(['olvido_at' => null]);
         Cache::forget('sica.olvidos');
 

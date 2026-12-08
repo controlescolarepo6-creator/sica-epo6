@@ -157,4 +157,25 @@ class SicaPersonalNoDocenteTest extends TestCase
         $this->cuenta('control.escolar@epo6.edu.mx')
             ->postJson('/api/sica/sync', ['accion' => 'registrar_asistencia', 'datos' => ['curp' => 'XXXX000000XXXXXX00']])->assertStatus(404);
     }
+
+    public function test_se_corrige_el_nombre_y_la_curp_de_la_credencial(): void
+    {
+        $ana = PersonalNoDocente::create(['nombre' => 'GOMEZ LOPEZ ANA', 'curp' => self::CURP_A, 'turno' => 'Matutino']);
+        $rosa = PersonalNoDocente::create(['nombre' => 'PEREZ MARTINEZ ROSA', 'curp' => self::CURP_B, 'turno' => 'Vespertino']);
+        $mat = 'encargado.matutino@epo6.edu.mx';
+
+        // Corrige la CURP (en minúsculas y con espacios: se normaliza) y el nombre
+        $r = $this->cuenta($mat)->putJson("/api/sica/personal/{$ana->id}", ['nombre' => '  GOMEZ  LOPEZ ANA MARIA ', 'curp' => ' gola800101mmcmpn09 '])->assertOk();
+        $this->assertSame('GOLA800101MMCMPN09', $r->json('persona.curp'));
+        $this->assertSame('GOMEZ LOPEZ ANA MARIA', $ana->fresh()->nombre);
+
+        // CURP incompleta, repetida o quitada: no se guarda
+        $this->cuenta($mat)->putJson("/api/sica/personal/{$ana->id}", ['nombre' => 'GOMEZ LOPEZ ANA MARIA', 'curp' => 'CORTA'])->assertStatus(422);
+        $this->cuenta($mat)->putJson("/api/sica/personal/{$ana->id}", ['nombre' => 'GOMEZ LOPEZ ANA MARIA', 'curp' => self::CURP_B])->assertStatus(422);
+        $this->cuenta($mat)->putJson("/api/sica/personal/{$ana->id}", ['nombre' => 'GOMEZ LOPEZ ANA MARIA', 'curp' => ''])->assertStatus(422);
+
+        // El Encargado matutino no edita al personal del vespertino; el Secretario sí
+        $this->cuenta($mat)->putJson("/api/sica/personal/{$rosa->id}", ['nombre' => 'PEREZ ROSA', 'curp' => self::CURP_B])->assertStatus(403);
+        $this->cuenta('control.escolar@epo6.edu.mx')->putJson("/api/sica/personal/{$rosa->id}", ['nombre' => 'PEREZ ROSA', 'curp' => self::CURP_B])->assertOk();
+    }
 }

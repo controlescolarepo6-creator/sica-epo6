@@ -55,6 +55,16 @@ Un alumno con retardo en la entrada y en la salida suma en las dos barras, por e
   El retardo de salida del personal cuenta pasada la hora de cierre del turno más 30 min de tolerancia (`TOLERANCIA_SALIDA` en `PersonalController.php`);
   el de entrada, pasada la hora de entrada del turno (`TOLERANCIA_ENTRADA`, 0 min).
 
+## Quién cambia qué contraseña
+- **Secretario Escolar:** todas, incluidas las de los dos Encargados de turno (en Contraseñas aparecen «Encargado de Control Escolar (Matutino)» y «(Vespertino)»).
+- **Encargado de turno (matutino o vespertino):** solo la del Director, la del Subdirector y las de los orientadores que tienen grupo en SU turno.
+  No cambia la suya, ni la del otro Encargado, ni la del Secretario, ni la general del rol Orientador. El servidor lo valida (no solo la pantalla).
+  Un orientador sin ningún grupo asignado solo lo ve el Secretario hasta que se le asigne un grupo.
+
+## Personal no docente: editar la credencial
+En «2. Cómo se ve la credencial» se puede corregir el **nombre** y la **CURP** de la persona elegida (la vista previa cambia mientras escribes) y **Guardar cambios**.
+La CURP debe tener 18 caracteres y no puede repetirse; una CURP ya registrada no se puede dejar vacía. El Encargado solo edita a su personal de turno.
+
 ## Plantillas de credencial (Word o PDF)
 El diseño de la credencial es un archivo de Word (.docx) o un PDF: `FrenteMatutino.docx`, `FrenteVespertino.docx` y `Reverso.docx`
 (carpeta `public/plantillas`). El sistema los lee y escribe encima nombre, CURP, grado, grupo, turno y el QR de cada alumno,
