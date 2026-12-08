@@ -33,7 +33,7 @@ class ServirRapido extends ServeCommand
         'opcache.interned_strings_buffer=16',
         'xdebug.mode=off',
         'zend.assertions=-1',
-        'zlib.output_compression=1',
+        // sin zlib.output_compression: dañaba los archivos de public (CSS, JS, imágenes)
         'upload_max_filesize=25M',
         'post_max_size=30M',
         'max_file_uploads=50',
