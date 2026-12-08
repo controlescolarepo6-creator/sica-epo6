@@ -535,10 +535,11 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
   </div>
   <div id="subtitulo-personal" class="small fw-semibold mb-2" style="color:#800020"></div>
   <div class="row g-2 text-center mb-3">
-   <div class="col-6 col-md-3"><div class="p-2 bg-white border rounded-3"><div class="small text-secondary">Personal</div><div class="fw-bold fs-5" id="pe-total">0</div></div></div>
-   <div class="col-6 col-md-3"><div class="p-2 bg-white border rounded-3"><div class="small text-secondary">Asistencias</div><div class="fw-bold fs-5 text-success" id="pe-asis">0</div></div></div>
-   <div class="col-6 col-md-3"><div class="p-2 bg-white border rounded-3"><div class="small text-secondary">Retardos</div><div class="fw-bold fs-5 text-danger" id="pe-ret">0</div></div></div>
-   <div class="col-6 col-md-3"><div class="p-2 bg-white border rounded-3"><div class="small text-secondary">Sin registro</div><div class="fw-bold fs-5 text-secondary" id="pe-falta">0</div></div></div>
+   <div class="col-6 col-md"><div class="p-2 bg-white border rounded-3"><div class="small text-secondary">Personal</div><div class="fw-bold fs-5" id="pe-total">0</div></div></div>
+   <div class="col-6 col-md"><div class="p-2 bg-white border rounded-3"><div class="small text-secondary">Asistencia</div><div class="fw-bold fs-5 text-success" id="pe-asis">0</div></div></div>
+   <div class="col-6 col-md"><div class="p-2 bg-white border rounded-3"><div class="small text-secondary">Retardo entrada</div><div class="fw-bold fs-5" style="color:#dc3545" id="pe-ret">0</div></div></div>
+   <div class="col-6 col-md"><div class="p-2 bg-white border rounded-3"><div class="small text-secondary">Retardo salida</div><div class="fw-bold fs-5" style="color:#a71d2a" id="pe-rets">0</div></div></div>
+   <div class="col-6 col-md"><div class="p-2 bg-white border rounded-3"><div class="small text-secondary">Sin registro</div><div class="fw-bold fs-5 text-secondary" id="pe-falta">0</div></div></div>
   </div>
   <div class="bg-white border rounded-3 p-2 mb-3"><canvas id="grafica-personal" height="110"></canvas></div>
   <div id="tabla-reporte-personal" class="small"></div>
@@ -738,6 +739,22 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  </div>
  </div>
  </div>
+ <!-- COMPARATIVAS EN PORCENTAJE (solo se ven, no se descargan): Orientador = una gráfica por cada grupo suyo; Director y Subdirector = todos los grupos -->
+ <div id="bloque-comparativas" class="p-3 bg-white rounded-4 border shadow-sm mb-4 d-none">
+ <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2 cab-centrable">
+ <h6 class="fw-bold m-0" style="color:#800020" id="titulo-comparativas">Comparativa de asistencia</h6>
+ <div class="d-flex align-items-center gap-2 flex-wrap grupo-botones">
+ <select id="sel-periodo-cmp" class="form-select form-select-sm" style="width:auto" onchange="renderComparativas()" aria-label="Periodo de la comparativa">
+ <option value="hoy" selected>Hoy</option>
+ <option value="semana">Semana</option>
+ <option value="mes">Mes</option>
+ </select>
+ <input type="date" id="fecha-cmp" class="form-control form-control-sm" style="width:auto" title="Fecha a consultar (se toma su mes o su semana)" onchange="renderComparativas()">
+ </div>
+ </div>
+ <p class="text-muted small mb-2" id="subtitulo-comparativas"></p>
+ <div class="row g-3" id="contenedor-comparativas" oncontextmenu="return false" style="user-select:none;-webkit-user-select:none"></div>
+ </div>
  <!-- SOLO CONTROL ESCOLAR: subir lista del grupo elegido arriba -->
  <div id="bloque-listas-orientador" class="p-3 bg-light rounded-4 border shadow-sm mb-4 d-none">
  <h6 class="fw-bold mb-2" style="color:#800020">Subir Lista del Grupo</h6>
@@ -858,12 +875,12 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <option value="mes">Mes</option>
  </select>
  <input type="date" id="calendario-stats" class="form-control form-control-sm" style="width:auto" title="Fecha a consultar (se toma su mes o su semana)" onchange="renderStats()">
- <button onclick="descargarGraficas('Excel')" class="btn btn-success px-4 py-2 fw-semibold shadow-sm small btn-accion-restringida">Excel</button>
- <button onclick="descargarGraficas('PDF')" class="btn btn-danger px-4 py-2 fw-semibold shadow-sm small btn-accion-restringida">PDF</button>
+ <button onclick="descargarGraficas('Excel')" class="btn btn-success px-4 py-2 fw-semibold shadow-sm small btn-accion-restringida btn-descarga-stats">Excel</button>
+ <button onclick="descargarGraficas('PDF')" class="btn btn-danger px-4 py-2 fw-semibold shadow-sm small btn-accion-restringida btn-descarga-stats">PDF</button>
  </div>
  </div>
  <p class="text-muted small mb-2" id="subtitulo-periodo-stats">Estadísticas de asistencia -Hoy</p>
- <p class="small mb-2"><span class="fw-semibold" style="color:#800020">Se descargará:</span> <span id="lbl-descarga-seleccion" class="fw-semibold">Estadísticas generales (todos los grados)</span></p>
+ <p id="p-se-descargara" class="small mb-2"><span class="fw-semibold" style="color:#800020">Se descargará:</span> <span id="lbl-descarga-seleccion" class="fw-semibold">Estadísticas generales (todos los grados)</span></p>
  <div class="mb-3" style="max-width:640px;margin:0 auto"><canvas id="grafica-asistencias" height="220"></canvas></div>
  <div class="row text-center g-3" id="stats-grados"></div>
  </div>
@@ -2368,6 +2385,7 @@ function aplicarPermisos(rol) {
  $('#aviso-camara-bloqueada').toggleClass('d-none', ok);
  bloquearEdicionCredencial();
  const esSecretario = rol === 'control' && !turnoSesion;   // contraseñas y permisos: solo el Secretario Escolar (el Encargado de turno no los ve)
+ $('.btn-descarga-stats, #p-se-descargara').toggleClass('d-none', rol !== 'control');   // Director y Subdirector ven las gráficas, no las descargan
  $('#bloque-permisos-roles').toggleClass('d-none', !esSecretario);
  $('#bloque-claves').toggleClass('d-none', !esSecretario);
  if (esSecretario) cargarClaves(true);
@@ -3640,6 +3658,7 @@ function configurarPanelOrientador() {
  if (c) renderGruposCargados();
  $('#bloque-horario-control').toggleClass('d-none', !c);
  $('#bloque-visualizar-grupo').toggleClass('d-none', o);
+ $('#bloque-comparativas').toggleClass('d-none', c);   // Orientador, Director y Subdirector: gráficas en porcentaje, solo para ver
  $('#bloque-mi-grupo-orientador').toggleClass('d-none', !o);
  if (c) { renderListaOrientadores();}
  if (o) configurarMiGrupoOrientador();
@@ -3704,7 +3723,8 @@ function renderTabla() {
  }).join('') || '<tr><td colspan="11" class="text-center text-muted py-3">Sin alumnos. Control Escolar debe subir la lista de este grupo.</td></tr>';
  $('#tabla-cuerpo-orientador').html(rows);
  if (rolActivo) aplicarPermisosSolo();
- if (!$('#panel-control').hasClass('d-none')) renderStats();   // las estadísticas solo se redibujan si se están viendo (al abrir ese panel se dibujan)
+ if (!$('#panel-control').hasClass('d-none')) renderStats();
+ if (!$('#panel-orientador').hasClass('d-none')) renderComparativas();   // comparativas de solo lectura (Orientador, Director, Subdirector)   // las estadísticas solo se redibujan si se están viendo (al abrir ese panel se dibujan)
 }
 let _temporizadorTabla = null;
 function renderTablaPronto() { clearTimeout(_temporizadorTabla); _temporizadorTabla = setTimeout(renderTabla, 150); }
@@ -3989,45 +4009,58 @@ function descargarReporte(formato) {
 }
 /* ============ CONTROL ESCOLAR: ESTADÍSTICAS Y GRÁFICA ============ */
 function refStats() { return $('#calendario-stats').val() || hoy(); }
+/* Días del periodo en los que hubo clase para esa lista de alumnos: no fin de semana, no futuro y con al menos un escaneo.
+   Solo esos días forman la base del porcentaje (así un sábado o un día sin clases no baja la asistencia). */
+function diasConClase(alumnos, dias) {
+ const hoyF = hoy();
+ return dias.filter(f => { const d = new Date(f + 'T12:00:00').getDay(); return f <= hoyF && d !== 0 && d !== 6 && alumnos.some(a => a.reg && a.reg[f] && (a.reg[f].entrada || a.reg[f].salida)); });
+}
+const pct1 = (n, base) => base ? Math.round(n * 1000 / base) / 10 : 0;   // porcentaje con un decimal
 function statsGrados(periodo) {
  periodo = periodo || 'hoy';
  const dias = diasDePeriodo(periodo, refStats());
  return [1,2,3].map(g => {
- const l = db.alumnos.filter(a => a.grado === g && a.turno === turnoActivo);
- let as = 0, re = 0, rs = 0;
- l.forEach(a => dias.forEach(f => { const x = conteoDe(a, f); as += x.as; re += x.re; rs += x.rs; }));
- const base = l.length * dias.length;
- const p = n => base ? Math.round(n*100/base) : 0;
- return {Grado:g + '° grado', gradoNum:g, Alumnos:l.length, Asistencias:as, '% Asistencias':p(as), 'Retardo entrada':re, '% Retardo entrada':p(re), 'Retardo salida':rs, '% Retardo salida':p(rs)};
+  const l = db.alumnos.filter(a => a.grado === g && a.turno === turnoActivo), clase = diasConClase(l, dias);
+  let as = 0, re = 0, rs = 0;
+  l.forEach(a => clase.forEach(f => { const x = conteoDe(a, f); as += x.as; re += x.re; rs += x.rs; }));
+  const base = l.length * clase.length;
+  return {Grado:g + '° grado', gradoNum:g, Alumnos:l.length, Base:base, Asistencias:as, '% Asistencias':pct1(as, base), 'Retardo entrada':re, '% Retardo entrada':pct1(re, base), 'Retardo salida':rs, '% Retardo salida':pct1(rs, base)};
  });
+}
+/* Datos de UN grupo (en conteos y en porcentaje) para los días indicados. Lo usan Control Escolar, Orientador, Director y Subdirector. */
+function statsGrupo(turno, grado, grupo, dias) {
+ const l = db.alumnos.filter(a => a.turno === turno && a.grado === grado && a.grupo === grupo), clase = diasConClase(l, dias);
+ let as = 0, re = 0, rs = 0;
+ l.forEach(a => clase.forEach(f => { const x = conteoDe(a, f); as += x.as; re += x.re; rs += x.rs; }));
+ const base = l.length * clase.length;
+ const h = db.horarios[claveGrupo(grado, grupo, turno)] || {};
+ const o = h.orientadorId ? (db.orientadores.find(x => x.id === h.orientadorId) || {}).nombre : '';
+ return {turno:turno, grado:grado, grupo:grupo, alumnos:l.length, dias:clase.length, base:base,
+  asistencias:as, retardosEntrada:re, retardosSalida:rs, pAs:pct1(as, base), pRe:pct1(re, base), pRs:pct1(rs, base), orientador:o || 'Sin asignar'};
 }
 /* Comparativa por grupo de un grado, solo del turno elegido (en el vespertino solo salen los grupos con alumnos). */
 function statsPorGrupo(grado, periodo) {
  periodo = periodo || 'hoy';
  const dias = diasDePeriodo(periodo, refStats()), res = [];
- [turnoActivo].forEach(turno => [1,2,3,4].forEach(grupo => {
- const l = db.alumnos.filter(a => a.grado === grado && a.grupo === grupo && a.turno === turno);
- if (!l.length && turno === 'Vespertino') return;
- let as = 0, re = 0, rs = 0;
- l.forEach(a => dias.forEach(f => { const x = conteoDe(a, f); as += x.as; re += x.re; rs += x.rs; }));
- const h = db.horarios[claveGrupo(grado, grupo, turno)] || {};
- const orientadorNombre = h.orientadorId ? ((db.orientadores.find(o => o.id === h.orientadorId) || {}).nombre || 'Sin asignar') : 'Sin asignar';
- res.push({turno:turno, grupo:grupo, asistencias:as, retardosEntrada:re, retardosSalida:rs, alumnos:l.length, orientador: orientadorNombre});
- }));
+ [1,2,3,4].forEach(grupo => {
+  const g = statsGrupo(turnoActivo, grado, grupo, dias);
+  if (!g.alumnos && turnoActivo === 'Vespertino') return;
+  res.push(g);
+ });
  return res;
 }
 function renderStats() {
  const periodo = $('#sel-periodo-stats').val() || 'hoy';
  $('#subtitulo-periodo-stats').text('Estadísticas de asistencia - Turno ' + turnoActivo + ' - ' + tituloPeriodo(periodo, refStats()));
- const s = statsGrados(periodo), sum = k => s.reduce((t, x) => t + x[k], 0), tot = sum('Alumnos');
+ const s = statsGrados(periodo), sum = k => s.reduce((t, x) => t + x[k], 0), tot = sum('Alumnos'), base = sum('Base');
  $('#st-total').text(tot);
- $('#st-asis').text(sum('Asistencias') + ' (' + (tot ? Math.round(sum('Asistencias')*100/tot) : 0) + '%)');
- $('#st-ret').text((sum('Retardo entrada') + sum('Retardo salida')) + ' (' + (tot ? Math.round((sum('Retardo entrada') + sum('Retardo salida'))*100/tot) : 0) + '%)');
+ $('#st-asis').text(sum('Asistencias') + ' (' + pct1(sum('Asistencias'), base) + '%)');
+ $('#st-ret').text((sum('Retardo entrada') + sum('Retardo salida')) + ' (' + pct1(sum('Retardo entrada') + sum('Retardo salida'), base) + '%)');
  $('#stats-grados').html(s.map(x => `<div class="col-md-4"><button id="btn-grado-${x.gradoNum}" onclick="seleccionarGrado(${x.gradoNum})" class="btn tarjeta-grado p-3 border rounded-3 bg-light w-100 text-center" title="Selecciona este grado y usa Excel o PDF (arriba) para descargar su comparativa">
  <span class="fw-bold small d-block text-secondary">${x.Grado}</span>
- <span class="text-success fw-bold d-block">Asistencias: ${x['% Asistencias']}% (${x.Asistencias} de ${x.Alumnos})</span>
- <span class="fw-bold d-block" style="color:#dc3545">Retardo entrada: ${x['% Retardo entrada']}% (${x['Retardo entrada']})</span>
- <span class="fw-bold d-block" style="color:#a71d2a">Retardo salida: ${x['% Retardo salida']}% (${x['Retardo salida']})</span>
+ <span class="text-success fw-bold d-block">Asistencias: ${x['% Asistencias']}% (${x.Asistencias} de ${x.Base})</span>
+ <span class="fw-bold d-block" style="color:#dc3545">Retardo entrada: ${x['% Retardo entrada']}% (${x['Retardo entrada']} de ${x.Base})</span>
+ <span class="fw-bold d-block" style="color:#a71d2a">Retardo salida: ${x['% Retardo salida']}% (${x['Retardo salida']} de ${x.Base})</span>
  </button></div>`).join(''));
  actualizarBotonesGrado();
  dibujarGraficaAsistencias(s);
@@ -4041,22 +4074,32 @@ function actualizarBotonesGrado() {
  });
  $('#lbl-descarga-seleccion').text(gradoSeleccionado ? ('Comparativa de ' + nomGrado[gradoSeleccionado] + ' grado (por grupo, con orientador)') : 'Estadísticas generales (todos los grados)');
 }
+/* Etiquetas "93.3%" sobre cada barra (también salen en las imágenes del Excel y del PDF) */
+const pluginEtiquetasPct = {id:'etiquetasPct', afterDatasetsDraw: chart => {
+ const c = chart.ctx; c.save(); c.font = 'bold 11px sans-serif'; c.fillStyle = '#333'; c.textAlign = 'center';
+ chart.data.datasets.forEach((ds, i) => { const m = chart.getDatasetMeta(i); if (m.hidden) return; m.data.forEach((bar, j) => { if (ds.data[j] != null) c.fillText(ds.data[j] + '%', bar.x, bar.y - 4); }); });
+ c.restore();
+}};
+/* Opciones comunes de todas las gráficas en porcentaje (eje de 0 a 100 %) */
+function opcionesPct(titulo, tam, leyenda) {
+ return {responsive:true, maintainAspectRatio:true, animation:false, layout:{padding:{top:18}},
+  plugins:{legend:{display:leyenda !== false, position:'bottom'}, title:{display:true, text:titulo, font:{size:tam || 13, weight:'bold'}, color:'#800020', padding:{bottom:10}},
+   tooltip:{callbacks:{label: c => (c.dataset.label ? c.dataset.label + ': ' : '') + c.parsed.y + '%'}}},
+  scales:{y:{beginAtZero:true, min:0, max:100, ticks:{callback: v => v + '%'}, title:{display:true, text:'Porcentaje'}}}};
+}
+const COLORES_PCT = ['#198754', '#dc3545', '#a71d2a'];
 function dibujarGraficaAsistencias(s) {
  const ctx = document.getElementById('grafica-asistencias');
  if (!ctx || typeof Chart === 'undefined') return;
  const data = { labels: s.map(x => x.Grado), datasets: [
- {label:'Asistencias', data: s.map(x => x.Asistencias), backgroundColor:'#198754'},
- {label:'Retardo entrada', data: s.map(x => x['Retardo entrada']), backgroundColor:'#dc3545'},
- {label:'Retardo salida', data: s.map(x => x['Retardo salida']), backgroundColor:'#a71d2a'}
+  {label:'Asistencia (%)', data: s.map(x => x['% Asistencias']), backgroundColor:COLORES_PCT[0]},
+  {label:'Retardo entrada (%)', data: s.map(x => x['% Retardo entrada']), backgroundColor:COLORES_PCT[1]},
+  {label:'Retardo salida (%)', data: s.map(x => x['% Retardo salida']), backgroundColor:COLORES_PCT[2]}
  ]};
- const titulo = 'Estadísticas de asistencia - Turno ' + turnoActivo + ' - ' + tituloPeriodo($('#sel-periodo-stats').val() || 'hoy', refStats());
+ const titulo = 'Estadísticas de asistencia (%) - Turno ' + turnoActivo + ' - ' + tituloPeriodo($('#sel-periodo-stats').val() || 'hoy', refStats());
  if (!libsOk('Chart')) return;
  if (chartAsistencias) { chartAsistencias.data = data; chartAsistencias.options.plugins.title.text = titulo; chartAsistencias.update(); return; }
- chartAsistencias = new Chart(ctx, { type: 'bar', data: data, options: {
- responsive:true, maintainAspectRatio:true, animation:false,
- plugins:{ legend:{position:'bottom'}, title:{display:true, text:titulo, font:{size:13, weight:'bold'}, color:'#800020', padding:{bottom:10}} },
- scales:{y:{beginAtZero:true, ticks:{precision:0}}}
- }});
+ chartAsistencias = new Chart(ctx, { type: 'bar', data: data, plugins:[pluginEtiquetasPct], options: opcionesPct(titulo) });
 }
 /* ---- Gráficas como imagen (fondo blanco) para meterlas dentro del Excel y del PDF ---- */
 function imagenDeGrafica(cfg, ancho, alto) {
@@ -4064,7 +4107,7 @@ function imagenDeGrafica(cfg, ancho, alto) {
  const canvas = document.createElement('canvas'); canvas.width = ancho; canvas.height = alto; cont.appendChild(canvas);
  const fondo = {id:'fondoBlanco', beforeDraw: c => { const x = c.ctx; x.save(); x.globalCompositeOperation = 'destination-over'; x.fillStyle = '#ffffff'; x.fillRect(0, 0, c.width, c.height); x.restore(); }};
  cfg.plugins = (cfg.plugins || []).concat([fondo]);
- cfg.options = Object.assign({responsive:false, animation:false, devicePixelRatio:2}, cfg.options || {});
+ cfg.options = Object.assign({}, cfg.options || {}, {responsive:false, animation:false, devicePixelRatio:2});   // tamaño fijo del lienzo, aunque la opción de pantalla diga responsive
  const ch = new Chart(canvas.getContext('2d'), cfg);
  ch.update();
  const img = canvas.toDataURL('image/png', 1.0);
@@ -4072,19 +4115,62 @@ function imagenDeGrafica(cfg, ancho, alto) {
  return {img: img, ancho: ancho, alto: alto};
 }
 function cfgGraficaGeneral(s, titulo) {
- return {type:'bar',
- data:{labels: s.map(x => x.Grado), datasets:[
- {label:'Asistencias', data: s.map(x => x.Asistencias), backgroundColor:'#198754'},
- {label:'Retardo entrada', data: s.map(x => x['Retardo entrada']), backgroundColor:'#dc3545'},
- {label:'Retardo salida', data: s.map(x => x['Retardo salida']), backgroundColor:'#a71d2a'}]},
- options:{ plugins:{ legend:{position:'bottom'}, title:{display:true, text:titulo, font:{size:15, weight:'bold'}, color:'#800020'} },
- scales:{ y:{beginAtZero:true, grace:'10%', ticks:{precision:0}} } }};
+ return {type:'bar', plugins:[pluginEtiquetasPct],
+  data:{labels: s.map(x => x.Grado), datasets:[
+   {label:'Asistencia (%)', data: s.map(x => x['% Asistencias']), backgroundColor:COLORES_PCT[0]},
+   {label:'Retardo entrada (%)', data: s.map(x => x['% Retardo entrada']), backgroundColor:COLORES_PCT[1]},
+   {label:'Retardo salida (%)', data: s.map(x => x['% Retardo salida']), backgroundColor:COLORES_PCT[2]}]},
+  options: opcionesPct(titulo, 15)};
 }
+/* Una gráfica de UN grupo: tres barras en porcentaje. dias = días con clase tomados en cuenta. */
 function cfgGraficaGrupo(grado, g) {
- return {type:'bar',
- data:{ labels:['Asistencias','Retardo entrada','Retardo salida'], datasets:[{ data:[g.asistencias,g.retardosEntrada,g.retardosSalida], backgroundColor:['#198754','#dc3545','#a71d2a'] }] },
- options:{ plugins:{ legend:{display:false}, title:{display:true, text:nomGrado[grado]+' '+g.grupo+' ('+g.turno+') — Orientador(a): '+g.orientador, font:{size:15, weight:'bold'}, color:'#800020'} },
- scales:{ y:{beginAtZero:true, grace:'10%', ticks:{precision:0}} } }};
+ const titulo = [nomGrado[grado] + ' ' + g.grupo + ' (' + g.turno + ') — Orientador(a): ' + g.orientador,
+  g.alumnos + ' alumnos · ' + g.dias + (g.dias === 1 ? ' día' : ' días') + ' con registros'];
+ return {type:'bar', plugins:[pluginEtiquetasPct],
+  data:{ labels:['Asistencia','Retardo entrada','Retardo salida'], datasets:[{ data:[g.pAs, g.pRe, g.pRs], backgroundColor:COLORES_PCT }] },
+  options: opcionesPct(titulo, 14, false)};
+}
+/* Todos los grupos de un turno en una sola gráfica (Director y Subdirector) */
+function cfgGraficaGruposTurno(lista, titulo) {
+ return {type:'bar', plugins:[pluginEtiquetasPct],
+  data:{ labels: lista.map(g => g.grado + '° ' + 'Grupo ' + g.grupo), datasets:[
+   {label:'Asistencia (%)', data: lista.map(g => g.pAs), backgroundColor:COLORES_PCT[0]},
+   {label:'Retardo entrada (%)', data: lista.map(g => g.pRe), backgroundColor:COLORES_PCT[1]},
+   {label:'Retardo salida (%)', data: lista.map(g => g.pRs), backgroundColor:COLORES_PCT[2]}]},
+  options: opcionesPct(titulo, 14)};
+}
+/* ============ COMPARATIVAS DE SOLO LECTURA (Orientador, Director y Subdirector) ============
+   Orientador: una gráfica por cada grupo que le corresponde (asistencia, retardo entrada y retardo salida, en %).
+   Director y Subdirector: comparativa general de todos los grupos, una gráfica por turno.
+   No tienen botones de descarga: solo Control Escolar descarga (Excel y PDF). */
+let chartsCmp = [], _firmaCmp = '';
+function renderComparativas() {
+ const bloque = $('#bloque-comparativas');
+ if (bloque.hasClass('d-none') || !window.Chart || !rolActivo || rolActivo === 'control') return;
+ const periodo = $('#sel-periodo-cmp').val() || 'hoy', ref = $('#fecha-cmp').val() || hoy(), dias = diasDePeriodo(periodo, ref), tp = tituloPeriodo(periodo, ref);
+ const items = [];   // {col, cfg}
+ if (rolActivo === 'orientador') {
+  const mios = !orientadorActivo ? [] : Object.entries(db.horarios).filter(([k, v]) => v.orientadorId === orientadorActivo.id).map(([k]) => parseClave(k))
+   .sort((a, b) => (a.turno === b.turno ? 0 : (a.turno === 'Matutino' ? -1 : 1)) || a.grado - b.grado || a.grupo - b.grupo);
+  $('#titulo-comparativas').text('Comparativa de mis grupos (porcentajes)');
+  mios.forEach(c => items.push({col:'col-md-6', cfg: cfgGraficaGrupo(c.grado, statsGrupo(c.turno, c.grado, c.grupo, dias))}));
+  $('#subtitulo-comparativas').text(mios.length ? 'Solo visualización · ' + tp : 'Aún no tienes un grupo asignado. Solicita a Control Escolar que te asigne uno.');
+ } else {
+  $('#titulo-comparativas').text('Comparativa general de todos los grupos (porcentajes)');
+  ['Matutino', 'Vespertino'].forEach(turno => {
+   const lista = [];
+   [1,2,3].forEach(gr => [1,2,3,4].forEach(gp => { const g = statsGrupo(turno, gr, gp, dias); if (g.alumnos) lista.push(g); }));
+   if (lista.length) items.push({col:'col-12', cfg: cfgGraficaGruposTurno(lista, 'Todos los grupos (%) - Turno ' + turno + ' - ' + tp)});
+  });
+  $('#subtitulo-comparativas').text(items.length ? 'Solo visualización · ' + tp : 'Todavía no hay listas de alumnos cargadas.');
+ }
+ // Si nada cambió desde la última vez no se vuelve a dibujar (esta función corre en cada actualización de datos)
+ const firma = JSON.stringify([rolActivo, items.map(i => [i.cfg.data, i.cfg.options.plugins.title.text])]);
+ if (firma === _firmaCmp && chartsCmp.length === items.length) return;
+ _firmaCmp = firma;
+ chartsCmp.forEach(c => { try { c.destroy(); } catch (e) {} }); chartsCmp = [];
+ $('#contenedor-comparativas').html(items.map((it, i) => '<div class="' + it.col + '"><div class="border rounded-3 p-2 bg-white"><canvas id="cmp-' + i + '"></canvas></div></div>').join(''));
+ items.forEach((it, i) => { const cv = document.getElementById('cmp-' + i); if (cv) chartsCmp.push(new Chart(cv, it.cfg)); });
 }
 /* Excel con la tabla Y las gráficas (imágenes) debajo. imagenes = lista de {img, ancho, alto} */
 async function descargarExcelConGraficas(nombre, titulo, filas, imagenes) {
@@ -4117,6 +4203,7 @@ async function descargarExcelConGraficas(nombre, titulo, filas, imagenes) {
  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
 }
 async function descargarGraficas(formato) {
+ if (rolActivo !== 'control') return;   // solo Control Escolar descarga las gráficas; los demás roles solo las ven
  if (!permisoPermite()) return;
  try {
  if (gradoSeleccionado) { if (formato === 'PDF') descargarComparativaGradoPDF(gradoSeleccionado); else await descargarComparativaGradoExcel(gradoSeleccionado); return; }
@@ -4126,8 +4213,8 @@ async function descargarGraficas(formato) {
  if (formato === 'Excel') {
  if (!libsOk('Chart')) return;
  const filas = s.map(x => ({Grado:x.Grado, Alumnos:x.Alumnos, Asistencias:x.Asistencias, '% Asistencias':x['% Asistencias'], 'Retardo entrada':x['Retardo entrada'], '% Retardo entrada':x['% Retardo entrada'], 'Retardo salida':x['Retardo salida'], '% Retardo salida':x['% Retardo salida']}));
- const im = imagenDeGrafica(cfgGraficaGeneral(s, 'Estadísticas de asistencia - ' + tp), 800, 420);
- await descargarExcelConGraficas('estadisticas_' + hoy(), 'Estadísticas de asistencia - ' + tp, filas, [im]);
+ const im = imagenDeGrafica(cfgGraficaGeneral(s, 'Estadísticas de asistencia (%) - ' + tp), 800, 420);
+ await descargarExcelConGraficas('estadisticas_' + hoy(), 'Estadísticas de asistencia (%) - ' + tp, filas, [im]);
  return;
  }
  if (!libsOk('jspdf')) return;
@@ -4148,7 +4235,7 @@ async function descargarGraficas(formato) {
 }
 /* Tabla de la comparativa de un grado (las mismas columnas en el Excel y en el PDF) */
 function filasComparativaGrado(grado, datos) {
- return datos.map(g => ({Grupo: nomGrado[grado] + ' ' + g.grupo, Turno: g.turno, 'Orientador(a)': g.orientador, Alumnos: g.alumnos, Asistencias: g.asistencias, 'Retardo entrada': g.retardosEntrada, 'Retardo salida': g.retardosSalida}));
+ return datos.map(g => ({Grupo: nomGrado[grado] + ' ' + g.grupo, Turno: g.turno, 'Orientador(a)': g.orientador, Alumnos: g.alumnos, Asistencias: g.asistencias, '% Asistencias': g.pAs, 'Retardo entrada': g.retardosEntrada, '% Retardo entrada': g.pRe, 'Retardo salida': g.retardosSalida, '% Retardo salida': g.pRs}));
 }
 function descargarComparativaGradoPDF(grado) {
  if (!libsOk('Chart')) return;
@@ -4912,43 +4999,84 @@ function cargarReportePersonal() {
    if (reportePersonal && reportePersonal.turno !== turnoActivo) cargarReportePersonal();   // cambió de turno mientras llegaba: se pide el del turno actual
   });
 }
+/* Textos de retardo del personal (minutos -> "13 min", "1 hr 15 min"); "—" = ese dato aún no existe */
+function textoRetPersonal(x) {
+ return {
+  ent: !x.entrada ? '—' : (x.ret_entrada > 0 ? durMin(x.ret_entrada) : 'Sin retardo'),
+  sal: !x.salida ? (x.entrada ? 'Pendiente' : '—') : (x.ret_salida > 0 ? durMin(x.ret_salida) : 'Sin retardo')
+ };
+}
+const etiquetaEstatusPersonal = e => e === 'Retardo' ? 'Retardo entrada' : e;   // el servidor guarda "Retardo" para el retardo de entrada
 function pintarReportePersonal() {
  const r = reportePersonal;
  if (!r) return;
+ const t = r.totales, base = t.base || 0;
  $('#subtitulo-personal').text('Asistencia del personal no docente · Turno ' + r.turno + ' · ' + textoPeriodoPersonal(r));
- $('#pe-total').text(r.personas); $('#pe-asis').text(r.totales.asistencias); $('#pe-ret').text(r.totales.retardos); $('#pe-falta').text(r.totales.faltas);
+ $('#pe-total').text(r.personas);
+ $('#pe-asis').text((t.ok || 0) + ' (' + pct1(t.ok || 0, base) + '%)');
+ $('#pe-ret').text((t.ret_entrada || 0) + ' (' + pct1(t.ret_entrada || 0, base) + '%)');
+ $('#pe-rets').text((t.ret_salida || 0) + ' (' + pct1(t.ret_salida || 0, base) + '%)');
+ $('#pe-falta').text(t.faltas);
  dibujarGraficaPersonal(r);
- const MAX = 400, color = {'Asistencia': 'bg-success', 'Retardo': 'bg-danger', 'Sin registro': 'bg-secondary', 'Solo salida': 'bg-info text-dark'};
+ const MAX = 400, color = {'Asistencia': 'bg-success', 'Retardo entrada': 'bg-danger', 'Retardo salida': 'bg-danger', 'Retardo entrada y salida': 'bg-danger', 'Sin registro': 'bg-secondary', 'Solo salida': 'bg-info text-dark'};
  if (!r.filas.length) { $('#tabla-reporte-personal').html('<span class="text-muted">Sin registros en este periodo.</span>'); return; }
- const filas = r.filas.slice(0, MAX).map(x => '<tr><td>' + dmaFecha(x.fecha) + '</td><td>' + esc(x.nombre) + '</td><td>' + (x.entrada ? h12(x.entrada) : '—') + '</td><td>' + (x.salida ? h12(x.salida) : (x.entrada ? 'Pendiente' : '—')) +
-  '</td><td><span class="badge ' + (color[x.estatus] || 'bg-secondary') + '">' + esc(x.estatus) + '</span></td></tr>').join('');
- $('#tabla-reporte-personal').html('<div class="table-responsive border rounded-3 bg-white" style="max-height:360px;overflow:auto"><table class="table table-sm table-striped align-middle mb-0 small"><thead class="table-dark"><tr><th>Fecha</th><th>Nombre</th><th>Entrada</th><th>Salida</th><th>Estatus</th></tr></thead><tbody>' + filas + '</tbody></table></div>' +
+ const filas = r.filas.slice(0, MAX).map(x => {
+  const rt = textoRetPersonal(x), est = etiquetaEstatusPersonal(x.estatus);
+  return '<tr><td>' + dmaFecha(x.fecha) + '</td><td>' + esc(x.nombre) + '</td><td>' + (x.entrada ? h12(x.entrada) : '—') + '</td><td>' + (x.salida ? h12(x.salida) : (x.entrada ? 'Pendiente' : '—')) +
+   '</td><td' + (x.ret_entrada > 0 ? ' class="txt-ret-ent"' : '') + '>' + esc(rt.ent) + '</td><td' + (x.ret_salida > 0 ? ' class="txt-ret-sal"' : '') + '>' + esc(rt.sal) +
+   '</td><td><span class="badge ' + (color[est] || 'bg-secondary') + '">' + esc(est) + '</span></td></tr>';
+ }).join('');
+ $('#tabla-reporte-personal').html('<div class="table-responsive border rounded-3 bg-white" style="max-height:360px;overflow:auto"><table class="table table-sm table-striped align-middle mb-0 small"><thead class="table-dark"><tr><th>Fecha</th><th>Nombre</th><th>Hora de asistencia</th><th>Salida</th><th>Retardo entrada</th><th>Retardo salida</th><th>Estatus</th></tr></thead><tbody>' + filas + '</tbody></table></div>' +
   (r.filas.length > MAX ? '<div class="form-text">Se muestran los primeros ' + MAX + ' renglones; el Excel y el PDF traen todos.</div>' : ''));
+}
+/* Gráfica del personal en porcentaje: por cada día con registros, asistencia / retardo entrada / retardo salida (sobre el personal del turno ese día) */
+function cfgGraficaPersonal(r, titulo) {
+ const dias = r.por_dia.filter(x => x.base > 0);
+ const etq = dias.map(x => r.periodo === 'mes' ? x.fecha.slice(8) : new Date(x.fecha + 'T12:00:00').toLocaleDateString('es-MX', {weekday: 'short', day: '2-digit', month: '2-digit'}));
+ return {type: 'bar', plugins: [pluginEtiquetasPct],
+  data: {labels: etq, datasets: [
+   {label: 'Asistencia (%)', data: dias.map(x => pct1(x.ok, x.base)), backgroundColor: COLORES_PCT[0]},
+   {label: 'Retardo entrada (%)', data: dias.map(x => pct1(x.ret_entrada, x.base)), backgroundColor: COLORES_PCT[1]},
+   {label: 'Retardo salida (%)', data: dias.map(x => pct1(x.ret_salida, x.base)), backgroundColor: COLORES_PCT[2]}
+  ]},
+  options: opcionesPct(titulo, 13)};
 }
 function dibujarGraficaPersonal(r) {
  const cv = document.getElementById('grafica-personal');
  if (!cv || typeof Chart === 'undefined' || !libsOk('Chart')) return;
- const etq = r.por_dia.map(x => r.periodo === 'mes' ? x.fecha.slice(8) : new Date(x.fecha + 'T12:00:00').toLocaleDateString('es-MX', {weekday: 'short', day: '2-digit', month: '2-digit'}));
- const data = {labels: etq, datasets: [
-  {label: 'Asistencias', data: r.por_dia.map(x => x.asistencias), backgroundColor: '#198754'},
-  {label: 'Retardos', data: r.por_dia.map(x => x.retardos), backgroundColor: '#dc3545'},
-  {label: 'Sin registro', data: r.por_dia.map(x => x.faltas), backgroundColor: '#6c757d'}
- ]};
- const titulo = 'Asistencia del personal no docente - Turno ' + r.turno + ' - ' + textoPeriodoPersonal(r);
- if (chartPersonal) { chartPersonal.data = data; chartPersonal.options.plugins.title.text = titulo; chartPersonal.update(); return; }
- chartPersonal = new Chart(cv, {type: 'bar', data: data, options: {
-  responsive: true, maintainAspectRatio: true, animation: false,
-  plugins: {legend: {position: 'bottom'}, title: {display: true, text: titulo, font: {size: 13, weight: 'bold'}, color: '#800020', padding: {bottom: 10}}},
-  scales: {x: {stacked: true}, y: {stacked: true, beginAtZero: true, ticks: {precision: 0}}}
- }});
+ const titulo = 'Asistencia del personal no docente (%) - Turno ' + r.turno + ' - ' + textoPeriodoPersonal(r);
+ const cfg = cfgGraficaPersonal(r, titulo);
+ if (chartPersonal) { chartPersonal.data = cfg.data; chartPersonal.options.plugins.title.text = titulo; chartPersonal.update(); return; }
+ chartPersonal = new Chart(cv, cfg);
 }
-function descargarReportePersonal(formato) {
+async function descargarReportePersonal(formato) {
  if (!permisoPermite()) return;
  const r = reportePersonal;
  if (!r || !r.filas.length) { alert('No hay asistencias del personal no docente en este periodo para descargar.'); return; }
  const tp = textoPeriodoPersonal(r), tag = {dia: 'Dia_', semana: 'Semana_', mes: 'Mes_'}[r.periodo] + dmaFecha(r.desde).replace(/\//g, '-') + (r.periodo === 'dia' ? '' : '_al_' + dmaFecha(r.hasta).replace(/\//g, '-'));
- const filas = r.filas.map(x => ({Fecha: dmaFecha(x.fecha), CURP: x.curp || '—', Nombre: x.nombre, Turno: r.turno, Entrada: x.entrada ? h12(x.entrada) : '—', Salida: x.salida ? h12(x.salida) : (x.entrada ? 'Pendiente' : '—'), Estatus: x.estatus}));
- descargar('Reporte_personal_no_docente_' + r.turno + '_' + tag, filas, formato, ['Reporte de asistencia del personal no docente', 'Turno ' + r.turno, tp]);
+ const t = r.totales, base = t.base || 0;
+ const resumen = 'Asistencia ' + pct1(t.ok || 0, base) + '% · Retardo entrada ' + pct1(t.ret_entrada || 0, base) + '% · Retardo salida ' + pct1(t.ret_salida || 0, base) + '%';
+ // Nombre del personal del turno, hora de asistencia (entrada), retardo por entrada y retardo por salida
+ const filas = r.filas.map(x => { const rt = textoRetPersonal(x); return {Fecha: dmaFecha(x.fecha), Nombre: x.nombre, Turno: r.turno, 'Hora de asistencia': x.entrada ? h12(x.entrada) : '—', Salida: x.salida ? h12(x.salida) : (x.entrada ? 'Pendiente' : '—'), 'Retardo entrada': rt.ent, 'Retardo salida': rt.sal, Estatus: etiquetaEstatusPersonal(x.estatus)}; });
+ const nombre = 'Reporte_personal_no_docente_' + r.turno + '_' + tag;
+ const tituloGrafica = 'Asistencia del personal no docente (%) - Turno ' + r.turno + ' - ' + tp;
+ try {
+  if (!libsOk('Chart')) return;
+  const im = imagenDeGrafica(cfgGraficaPersonal(r, tituloGrafica), 800, 400);
+  if (formato === 'Excel') {
+   await descargarExcelConGraficas(nombre, 'Reporte de asistencia del personal no docente · Turno ' + r.turno + ' · ' + tp + ' · ' + resumen, filas, [im]);
+   return;
+  }
+  if (!libsOk('jspdf')) return;
+  const d = new window.jspdf.jsPDF();
+  d.setFontSize(14); d.text('Reporte de asistencia del personal no docente', 14, 15);
+  d.setFontSize(10); d.text('Turno ' + r.turno + ' · ' + tp, 14, 22); d.text(resumen, 14, 28);
+  const imgW = 180, imgH = Math.round(imgW * im.alto / im.ancho);
+  d.addImage(im.img, 'PNG', 14, 33, imgW, imgH);
+  const k = Object.keys(filas[0]);
+  d.autoTable({head: [k], body: filas.map(o => k.map(x => o[x])), startY: 33 + imgH + 6, styles: {fontSize: 8}, headStyles: {fillColor: [128, 0, 32]}});
+  d.save(nombre + '.pdf');
+ } catch (e) { console.error(e); alert('No se pudo generar el archivo: ' + (e && e.message ? e.message : e)); }
 }
 
 function generarPDFCredenciales(alumnos, nombreArchivo, boton, textoBoton, onFin) {

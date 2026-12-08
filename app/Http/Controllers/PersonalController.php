@@ -17,6 +17,24 @@ class PersonalController extends Controller
 {
     private const CURP_LARGO = 18;
 
+    /** Horario normal de cada turno (el mismo que usa el Lector Fijo para decidir entrada, salida y retardo) */
+    private const HORARIO = [
+        'Matutino'   => ['entrada' => '07:10', 'salida' => '14:00'],
+        'Vespertino' => ['entrada' => '13:10', 'salida' => '20:00'],
+    ];
+
+    /** Minutos de tolerancia: entrada = igual que en ControlEscolarController (0); salida = 30, como en los grupos de alumnos */
+    private const TOLERANCIA_ENTRADA = 0;
+    private const TOLERANCIA_SALIDA = 30;
+
+    /** "07:10" -> 430 */
+    private static function minutos(string $hhmm): int
+    {
+        [$h, $m] = array_map('intval', explode(':', $hhmm));
+
+        return $h * 60 + $m;
+    }
+
     private function turnoPermitido(Request $request, ?string $pedido): string
     {
         $limite = $request->user()->turnoLimitado();
@@ -194,23 +212,57 @@ class PersonalController extends Controller
 
         $filas = [];
         $porDia = [];
-        $tot = ['asistencias' => 0, 'retardos' => 0, 'faltas' => 0];
+        // asistencias / retardos / faltas se conservan como antes; los demás alimentan las gráficas en porcentaje:
+        //   ok = asistencia sin ningún retardo, ret_entrada y ret_salida = personas con ese retardo, base = renglones del periodo
+        $tot = ['asistencias' => 0, 'retardos' => 0, 'faltas' => 0, 'ok' => 0, 'ret_entrada' => 0, 'ret_salida' => 0, 'base' => 0];
+        $hor = self::HORARIO[$turno];
+        $limEntrada = self::minutos($hor['entrada']) + self::TOLERANCIA_ENTRADA;
+        $limSalida = self::minutos($hor['salida']) + self::TOLERANCIA_SALIDA;
 
         for ($dia = $desde->copy(); $dia->lte($hasta); $dia->addDay()) {
             $f = $dia->toDateString();
             $conClase = $f <= $hoy && !$dia->isWeekend()
                 && $personal->contains(fn ($p) => !empty($reg[$p->id][$f]));
-            $resumen = ['fecha' => $f, 'asistencias' => 0, 'retardos' => 0, 'faltas' => 0];
+            $resumen = ['fecha' => $f, 'asistencias' => 0, 'retardos' => 0, 'faltas' => 0, 'ok' => 0, 'ret_entrada' => 0, 'ret_salida' => 0, 'base' => 0];
 
             foreach ($personal as $p) {
                 $r = $reg[$p->id][$f] ?? null;
+                $retEnt = 0;
+                $retSal = 0;
 
                 if ($r) {
-                    $estatus = isset($r['entrada']) ? ($r['estatus'] === 'Retardo' ? 'Retardo' : 'Asistencia') : 'Solo salida';
-                    $estatus === 'Retardo' ? $resumen['retardos']++ : $resumen['asistencias']++;
+                    // Minutos de retraso: en la entrada (después de la hora del turno) y en la salida (después del cierre + tolerancia)
+                    if (isset($r['entrada'])) {
+                        $retEnt = max(0, self::minutos($r['entrada']) - $limEntrada);
+                        if (($r['estatus'] ?? '') === 'Retardo') {
+                            $retEnt = max(1, $retEnt);   // el Lector ya lo marcó como retardo
+                        }
+                    }
+                    if (isset($r['salida'])) {
+                        $retSal = max(0, self::minutos($r['salida']) - $limSalida);
+                    }
+
+                    if (isset($r['entrada'])) {
+                        $estatus = ($retEnt && $retSal) ? 'Retardo entrada y salida'
+                            : ($retSal ? 'Retardo salida' : ($retEnt ? 'Retardo' : 'Asistencia'));
+                    } else {
+                        $estatus = 'Solo salida';
+                    }
+                    $retEnt > 0 ? $resumen['retardos']++ : $resumen['asistencias']++;
+                    if (isset($r['entrada']) && !$retEnt && !$retSal) {
+                        $resumen['ok']++;
+                    }
+                    if ($retEnt > 0) {
+                        $resumen['ret_entrada']++;
+                    }
+                    if ($retSal > 0) {
+                        $resumen['ret_salida']++;
+                    }
+                    $resumen['base']++;
                 } elseif ($conClase) {
                     $estatus = 'Sin registro';
                     $resumen['faltas']++;
+                    $resumen['base']++;
                 } else {
                     continue;
                 }
@@ -223,13 +275,15 @@ class PersonalController extends Controller
                     'entrada' => $r['entrada'] ?? null,
                     'salida'  => $r['salida'] ?? null,
                     'estatus' => $estatus,
+                    'ret_entrada' => $retEnt,   // minutos de retraso al llegar (0 = a tiempo)
+                    'ret_salida'  => $retSal,   // minutos de retraso al salir (0 = a tiempo o aún sin salida)
                 ];
             }
 
             $porDia[] = $resumen;
-            $tot['asistencias'] += $resumen['asistencias'];
-            $tot['retardos'] += $resumen['retardos'];
-            $tot['faltas'] += $resumen['faltas'];
+            foreach (['asistencias', 'retardos', 'faltas', 'ok', 'ret_entrada', 'ret_salida', 'base'] as $k) {
+                $tot[$k] += $resumen[$k];
+            }
         }
 
         return response()->json([

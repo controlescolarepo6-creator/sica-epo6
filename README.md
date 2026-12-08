@@ -41,6 +41,20 @@ Entrada y salida se deciden con el horario normal del turno (Matutino 07:10 a 14
 Los escaneos del personal necesitan conexión con el servidor (no se guardan sin internet como los de los alumnos).
 Al actualizar el sistema se ejecuta `php artisan migrate` (lo hace solo `sica:preparar`): agrega la CURP y la tabla `asistencias_personal`.
 
+## Gráficas en porcentaje por rol
+Todas las gráficas muestran **porcentajes (0 a 100 %)** de tres cosas: **Asistencia**, **Retardo por entrada** y **Retardo por salida**.
+La base del porcentaje es (alumnos o personal) × (días del periodo con clase); un fin de semana o un día sin ningún escaneo no cuenta como falta.
+Un alumno con retardo en la entrada y en la salida suma en las dos barras, por eso las tres no siempre dan 100 %.
+- **Orientador:** en el Panel de Orientadores ve **una gráfica por cada grupo que le corresponde** (hoy, semana o mes). Solo visualiza: no hay botones de descarga.
+- **Director y Subdirector:** en el Panel de Orientadores ven la **comparativa general de todos los grupos** (una gráfica por turno). Solo visualizan; en la pestaña
+  Control Escolar los botones Excel/PDF no aparecen para ellos.
+- **Control Escolar (Secretario y Encargados):** gráfica y tarjetas por grado de **su turno** (el Secretario cambia de turno con los botones Matutino/Vespertino);
+  **sí descargan** Excel y PDF (general o la comparativa por grupo de un grado, con la gráfica dentro del archivo).
+- **Personal no docente:** el reporte (día, semana o mes) trae gráfica en porcentaje, tabla y descarga en **Excel y PDF** con: nombre, hora de asistencia (entrada),
+  salida, **retardo por entrada** y **retardo por salida**. Solo lo ven el Encargado de su turno y el Secretario.
+  El retardo de salida del personal cuenta pasada la hora de cierre del turno más 30 min de tolerancia (`TOLERANCIA_SALIDA` en `PersonalController.php`);
+  el de entrada, pasada la hora de entrada del turno (`TOLERANCIA_ENTRADA`, 0 min).
+
 ## Plantillas de credencial (Word o PDF)
 El diseño de la credencial es un archivo de Word (.docx) o un PDF: `FrenteMatutino.docx`, `FrenteVespertino.docx` y `Reverso.docx`
 (carpeta `public/plantillas`). El sistema los lee y escribe encima nombre, CURP, grado, grupo, turno y el QR de cada alumno,
