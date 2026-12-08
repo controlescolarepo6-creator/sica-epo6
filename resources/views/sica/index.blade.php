@@ -403,11 +403,19 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <div class="mb-3">
  <label class="form-label">Seleccionar Rol</label>
  <select id="rol-select" class="form-select shadow-sm" onchange="actualizarCredenciales(true)">
- <option value="control" selected>Encargado de Control Escolar</option>
+ <option value="control" selected>Control Escolar</option>
  <option value="orientador">Orientador</option>
  <option value="director">Director</option>
  <option value="subdirector">Subdirector</option>
  </select>
+ </div>
+ <!-- Solo aparece con el rol Control Escolar: el Encargado entra al turno elegido en la pantalla anterior; el Secretario Escolar ve los dos turnos. -->
+ <div id="campo-cuenta-control" class="mb-3">
+  <label class="form-label">Cuenta</label>
+  <select id="cuenta-control" class="form-select shadow-sm" onchange="actualizarCredenciales(true)">
+   <option value="encargado" selected>Encargado de Control Escolar (turno elegido)</option>
+   <option value="secretario">Secretario Escolar (ambos turnos)</option>
+  </select>
  </div>
  <!-- Solo aparece cuando el rol elegido es Orientador: ahí se elige su nombre de la lista que subió Control Escolar. El grupo se calcula solo, el orientador no lo elige. -->
  <div id="campo-orientador-login" class="mb-3 d-none">
@@ -969,6 +977,13 @@ const ES_MOVIL = /Android|iPhone|iPad|iPod|Mobile|Tablet|Silk|webOS|BlackBerry|O
  || (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1) // iPad con iPadOS se identifica como Mac
  || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches); // pantalla táctil (aunque use "sitio de escritorio")
 const correosRoles = {orientador:'orientador1@epo6.edu.mx',director:'director@epo6.edu.mx',subdirector:'subdirector@epo6.edu.mx',control:'control.escolar@epo6.edu.mx'};
+const CORREOS_ENCARGADO = {Matutino: 'encargado.matutino@epo6.edu.mx', Vespertino: 'encargado.vespertino@epo6.edu.mx'};
+let turnoSesion = null;   // turno al que está limitada la sesión (Encargado de Control Escolar); null = sin límite (Secretario Escolar u otros roles)
+/* Correo que corresponde al rol elegido. Control Escolar tiene dos tipos de cuenta: Encargado (según el turno elegido) y Secretario Escolar. */
+function correoDeRol(rol) {
+ if (rol === 'control' && $('#cuenta-control').val() !== 'secretario') return CORREOS_ENCARGADO[turnoActivo] || CORREOS_ENCARGADO.Matutino;
+ return correosRoles[rol] || '';
+}
 const nombresRoles = {orientador:'Orientador',director:'Director',subdirector:'Subdirector',control:'Encargado de Control Escolar'};
 const ordenPaneles = ['orientador','lector','alumno'];
 let db = JSON.parse(localStorage.getItem(LS) || 'null') || {
@@ -1918,7 +1933,7 @@ function quitarGrupoOrientador(id, clave) {
 /* ---- Editar los grados y grupos de un orientador (puede tener varios) ---- */
 let oriEditando = null;   // {id, filas:[{turno, grado, grupo}]}
 function editarOrientador(id) {
- if (rolActivo !== 'control') { alert('Solo el Encargado de Control Escolar puede editar orientadores.'); return; }
+ if (rolActivo !== 'control' || turnoSesion) { alert('Solo el Secretario Escolar puede editar orientadores.'); return; }
  if (oriEditando && oriEditando.id === id) { oriEditando = null; renderListaOrientadores(); return; }
  const filas = Object.entries(db.horarios).filter(([k, v]) => v.orientadorId === id).map(([k]) => { const c = parseClave(k); return {turno: c.turno, grado: Number(c.grado), grupo: Number(c.grupo)}; });
  oriEditando = {id: id, filas: filas.length ? filas : [{turno: turnoActivo, grado: 1, grupo: 1}]};
@@ -1954,7 +1969,7 @@ function guardarGruposOrientador() {
 }
 /* Elimina un orientador del servidor y de este navegador. Sus grupos quedan "sin asignar". Solo Control Escolar. */
 function eliminarOrientador(id) {
- if (rolActivo !== 'control') { alert('Solo el Encargado de Control Escolar puede eliminar orientadores.'); return; }
+ if (rolActivo !== 'control' || turnoSesion) { alert('Solo el Secretario Escolar puede eliminar orientadores.'); return; }
  const o = db.orientadores.find(x => x.id === id); if (!o) return;
  const grupos = Object.entries(db.horarios).filter(([k, v]) => v.orientadorId === id).map(([k]) => { const c = parseClave(k); return 'Grado ' + c.grado + ' Grupo ' + c.grupo + ' (' + c.turno + ')'; });
  if (!confirm('¿Eliminar a ' + o.nombre + '?' + (grupos.length ? '\nSe quitará de: ' + grupos.join(', ') + ' (quedará sin orientador).' : '') + '\nSe borrará de forma permanente de la base de datos, junto con su contraseña. Esta acción no se puede deshacer.')) return;
@@ -2013,7 +2028,8 @@ let _correoEditado = false;   // la persona ya escribió o borró el correo: las
 function actualizarCredenciales(reiniciarCorreo) {
  const rol = $('#rol-select').val();
  if (reiniciarCorreo === true) _correoEditado = false;
- if (!_correoEditado) $('#input-correo').val(correosRoles[rol] || '');
+ if (!_correoEditado) $('#input-correo').val(correoDeRol(rol));
+ $('#campo-cuenta-control').toggleClass('d-none', rol !== 'control');
  const esOrientador = rol === 'orientador';
  $('#campo-orientador-login').toggleClass('d-none', !esOrientador);
  if (esOrientador) {
@@ -2078,7 +2094,7 @@ function intentarEntrar(reintento) {
  (rolAnterior === rol ? Promise.resolve() : refrescarCsrf()).then(() => fetchT('/auth/login', {
  method: 'POST',
  headers: {'Content-Type':'application/json', 'Accept':'application/json', 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') || ''},
- body: JSON.stringify({email: ($('#input-correo').val() || '').trim() || correosRoles[rol] || '', password: clave, orientador: orientadorActivo ? orientadorActivo.nombre : null})
+ body: JSON.stringify({email: ($('#input-correo').val() || '').trim() || correoDeRol(rol), password: clave, orientador: orientadorActivo ? orientadorActivo.nombre : null})
  }, 20000))
  .catch(e => { const x = new Error('sin-red'); x.red = true; throw x; })   // solo un fallo de conexión real llega a ser "sin conexión"
  .then(r => r.json().catch(() => ({})).then(d => ({status: r.status, ...d})))
@@ -2106,6 +2122,8 @@ function intentarEntrar(reintento) {
  // Esta pestaña queda con SU rol: lo que guarda en el navegador va aparte del de los otros roles y la dirección (/?rol=...) hace que F5 vuelva a este rol
  fijarClavesDeRol();
  try { history.replaceState(null, '', '/?rol=' + encodeURIComponent(rol)); } catch (e) {}
+
+ fijarTurnoDeSesion(d.turno);   // el Encargado entra siempre a SU turno, aunque en la pantalla de inicio haya elegido el otro
  aplicarPrecarga(d);   // estado completo + contraseñas (Control Escolar) llegan con el inicio de sesión
  if (orientadorActivo) localStorage.setItem('sica_orientador', orientadorActivo.id);   // para recordar quién eres si recargas la página
  $('#input-clave').val('').attr('type','password');
@@ -2248,9 +2266,10 @@ function aplicarPermisos(rol) {
  $('.btn-accion-restringida').toggleClass('bloqueado-permiso', !ok).attr('title', ok ? null : 'Requiere autorización de Control Escolar');
  $('#aviso-camara-bloqueada').toggleClass('d-none', ok);
  bloquearEdicionCredencial();
- $('#bloque-permisos-roles').toggleClass('d-none', rol !== 'control');
- $('#bloque-claves').toggleClass('d-none', rol !== 'control');
- if (rol === 'control') cargarClaves(true);
+ const esSecretario = rol === 'control' && !turnoSesion;   // contraseñas y permisos: solo el Secretario Escolar (el Encargado de turno no los ve)
+ $('#bloque-permisos-roles').toggleClass('d-none', !esSecretario);
+ $('#bloque-claves').toggleClass('d-none', !esSecretario);
+ if (esSecretario) cargarClaves(true);
  $('#bloque-plantilla-oficial').toggleClass('d-none', rol !== 'control'); // solo Control Escolar ve el bloque
  configurarPanelOrientador();
 }
@@ -2279,7 +2298,7 @@ function aplicarPrecarga(d) {
 let _tickClaves = 0;
 function vigilarClaves() {
  // Con el aviso instantáneo (pulso) activo esta consulta es solo un respaldo (cada 6 s); sin él, sigue cada 2 s como antes
- if (!temporizadorClaves) temporizadorClaves = setInterval(() => { if (rolActivo === 'control' && !document.hidden && (!_pulsoVivo() || ++_tickClaves % 3 === 0)) cargarClaves(); }, 2000);
+ if (!temporizadorClaves) temporizadorClaves = setInterval(() => { if (rolActivo === 'control' && !turnoSesion && !document.hidden && (!_pulsoVivo() || ++_tickClaves % 3 === 0)) cargarClaves(); }, 2000);
 }
 function llamarClaves(url, metodo, cuerpo, reintento) {
  return fetch(url, {
@@ -2371,7 +2390,7 @@ function enviarClaves(url, metodo, cuerpo, copia, mensajeError) {
   return d;
  });
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && rolActivo === 'control' && temporizadorClaves) cargarClaves(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && rolActivo === 'control' && !turnoSesion && temporizadorClaves) cargarClaves(); });
 function datosCuenta() {
  if (cuentaSel.startsWith('ori:')) {
   const o = clavesOrientadores.find(x => x.id === cuentaSel.slice(4));
@@ -2599,7 +2618,7 @@ function entrarSiHaySesion() {
    if (d.csrf) $('meta[name="csrf-token"]').attr('content', d.csrf);
    _esSecundaria = true;
    reloj = setTimeout(() => { if (!rolActivo) mostrarAvisoLento(true); }, 2500);   // hay sesión y pasados 2.5 s aún no entra: botón Recargar
-   restaurarSesion({rol: d.rol, nombre: d.nombre, email: d.email});
+   restaurarSesion({rol: d.rol, nombre: d.nombre, email: d.email, turno: d.turno});
    setTimeout(limpiar, 60000);   // la vigilancia termina sola si pasado un minuto aún no entra
   })
   .catch(() => { limpiar(); mostrarAvisoLento(false); })   // sin respuesta del servidor: no hay nada que "entrar", se queda en el login sin avisos
@@ -2636,7 +2655,7 @@ window.addEventListener('storage', e => {
 // Una pestaña que se quedó en el login (o se "durmió") revisa al volver a verla si ya hay sesión abierta
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !rolActivo) entrarSiHaySesion(); });
 function sincronizarBurbujas() {
- if (rolActivo !== 'control') { if (rolActivo) { $('#burbujas-claves').empty(); _pendientesAviso = []; vigilarRepeticion(); } return; }   // sin sesión las dibuja la consulta pública de abajo
+ if (rolActivo !== 'control' || turnoSesion) { if (rolActivo) { $('#burbujas-claves').empty(); _pendientesAviso = []; vigilarRepeticion(); } return; }   // sin sesión las dibuja la consulta pública de abajo
  $('#burbujas-claves .burbuja .btn-dar-acceso').text('Dar acceso');   // las que salieron en la pantalla de inicio
  pintarBurbujas(clavesRoles, clavesOrientadores, true);
 }
@@ -3003,7 +3022,7 @@ function confirmarOlvido(reintento) {
  const o = rol === 'orientador' ? db.orientadores.find(x => x.id === $('#select-orientador-login').val()) : null;
  // El correo se toma del ROL elegido (no del campo de texto): en computadora el navegador puede dejar ese campo vacío,
  // con otro rol o autocompletado con un correo guardado, y entonces el servidor rechazaba la petición sin avisar.
- const email = correosRoles[rol] || $('#input-correo').val();
+ const email = correoDeRol(rol) || $('#input-correo').val();
  $('#input-correo').val(email);
  // Respuesta inmediata al tocar el botón: se ve "Enviando..." al instante y no se puede pulsar dos veces
  // Respuesta al instante: para Director, Subdirector y Orientador el resultado ya se conoce (la cuenta queda bloqueada), así que se muestra
@@ -4730,7 +4749,12 @@ function prepararPanelesOcultos(ya) {
  else if (window.requestIdleCallback) requestIdleCallback(tarea, {timeout: 800}); else setTimeout(tarea, 50);
 }
 /* Si al abrir la página ya hay sesión en el servidor, entra directo al sistema (sin volver a pedir contraseña al recargar) */
+function fijarTurnoDeSesion(t) {
+ turnoSesion = (t === 'Matutino' || t === 'Vespertino') ? t : null;
+ if (turnoSesion) { turnoMarcado = turnoActivo = turnoCred = turnoSesion; try { sessionStorage.setItem('sica_turno', turnoSesion); } catch (e) {} pintarTurnoElegido(); }
+}
 function restaurarSesion(S) {
+ fijarTurnoDeSesion(S.turno);
  $('#rol-select').val(S.rol);
  if (S.rol === 'orientador') {
  const id = localStorage.getItem('sica_orientador');

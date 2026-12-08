@@ -31,6 +31,14 @@ class CrearUsuarios extends Command
                 $this->warn("Rol corregido: {$cuenta['email']} ({$anterior} -> {$cuenta['rol']})");
             }
 
+            // El turno de cada cuenta de Control Escolar (vacío = Secretario Escolar) y su nombre se mantienen al día
+            $turno = $cuenta['turno'] ?? null;
+            if ($usuario->turno !== $turno) {
+                $usuario->turno = $turno;
+                $usuario->save();
+                $this->warn('Turno actualizado: ' . $cuenta['email'] . ' (' . ($turno ?? 'todos los turnos') . ')');
+            }
+
             // Si Control Escolar borró la contraseña a propósito, no se vuelve a poner la inicial cada vez que se publica el sistema
             if ((string) $usuario->getAuthPassword() === '') {
                 $this->warn("Sin contraseña (borrada): {$cuenta['rol']} | {$cuenta['email']}. Usa:  php artisan sica:restablecer-claves");

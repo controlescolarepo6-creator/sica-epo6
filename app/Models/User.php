@@ -21,6 +21,7 @@ class User extends Authenticatable
         'name',
         'email',
         'rol',
+        'turno',
         'password',
     ];
 
@@ -35,5 +36,20 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
         ];
+    }
+
+    /**
+     * Turno al que está limitada la cuenta ('Matutino' o 'Vespertino'), o null si ve los dos turnos.
+     * Solo aplica a Control Escolar: el Secretario Escolar (turno vacío) lo ve todo; cada Encargado, solo su turno.
+     */
+    public function turnoLimitado(): ?string
+    {
+        return ($this->rol === 'control' && in_array($this->turno, ['Matutino', 'Vespertino'], true)) ? $this->turno : null;
+    }
+
+    /** Secretario Escolar: cuenta de Control Escolar sin límite de turno. */
+    public function esSecretario(): bool
+    {
+        return $this->rol === 'control' && $this->turnoLimitado() === null;
     }
 }

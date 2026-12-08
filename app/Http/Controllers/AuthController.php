@@ -261,6 +261,7 @@ class AuthController extends Controller
             'nombre' => $u->name,
             'email'  => $u->email,
             'rol'    => $u->rol,
+            'turno'  => $u->turnoLimitado(),   // null = Secretario Escolar (todos los turnos)
             'csrf'   => csrf_token(),
         ];
 
@@ -269,7 +270,7 @@ class AuthController extends Controller
         if ($incluirEstado) {
             $datos['estado'] = app(ControlEscolarController::class)->paraPagina();
 
-            if ($u->rol === 'control') {
+            if ($u->esSecretario()) {   // las contraseñas las administra solo el Secretario Escolar
                 $claves = ClavesController::datos();
                 $datos['claves'] = ['etag' => ClavesController::etag($claves), 'datos' => $claves];
             }

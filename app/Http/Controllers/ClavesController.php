@@ -121,7 +121,7 @@ class ClavesController extends Controller
             'password_actual' => ['nullable', 'string', 'max:200'],
         ], self::MENSAJES);
 
-        $usuario = User::where('rol', $d['rol'])->first();
+        $usuario = $d['rol'] === 'control' ? $request->user() : User::where('rol', $d['rol'])->first();   // 'control' = mi propia cuenta (hay Secretario y un Encargado por turno)
 
         if (!$usuario) {
             return response()->json(['ok' => false, 'mensaje' => 'No existe la cuenta de ese rol.'], 404);

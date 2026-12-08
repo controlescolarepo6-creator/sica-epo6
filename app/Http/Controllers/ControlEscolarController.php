@@ -31,6 +31,7 @@ class ControlEscolarController extends Controller
         ]);
 
         $esControl = $request->user()?->rol === 'control';
+        $this->turnoLimite = $request->user()?->turnoLimitado();   // Encargado: solo su turno
 
         // Cualquier cambio actualiza la marca de versión: los demás equipos ven el cambio en su próxima consulta
         $respuesta = $this->ejecutarAccion($validado, $esControl);
@@ -123,6 +124,12 @@ class ControlEscolarController extends Controller
         }
 
         $turnos = $request->input('turno') === 'Ambos' ? ['Matutino', 'Vespertino'] : [$request->input('turno')];
+
+        // El Encargado de un turno solo cambia las plantillas de su turno; las de "Ambos" las sube el Secretario Escolar
+        $limite = $request->user()?->turnoLimitado();
+        if ($limite !== null && $turnos !== [$limite]) {
+            return response()->json(['ok' => false, 'mensaje' => 'Tu cuenta solo puede cambiar las plantillas del turno ' . strtolower($limite) . '.'], 403);
+        }
         $valor  = base64_encode($contenido);
         unset($contenido);   // el archivo puede pesar varios MB: no se mantiene dos veces en memoria
         $ahora  = now();
@@ -178,6 +185,7 @@ class ControlEscolarController extends Controller
     public function borrarPlantillaOficial(string $turno, string $lado): JsonResponse
     {
         abort_unless(in_array($turno, ['Matutino', 'Vespertino'], true) && in_array($lado, ['frente', 'reverso'], true), 404);
+        abort_unless(in_array(request()->user()?->turnoLimitado(), [null, $turno], true), 403, 'Tu cuenta solo puede cambiar las plantillas de su turno.');
         Ajuste::whereIn('clave', [self::clavePlantilla($turno, $lado), self::clavePlantillaImagenVieja($turno, $lado)])->delete();
 
         return response()->json(['ok' => true]);
@@ -197,6 +205,7 @@ class ControlEscolarController extends Controller
     public function eliminarPlantillaAnterior(string $turno, string $lado): JsonResponse
     {
         abort_unless(in_array($turno, ['Matutino', 'Vespertino'], true) && in_array($lado, ['frente', 'reverso'], true), 404);
+        abort_unless(in_array(request()->user()?->turnoLimitado(), [null, $turno], true), 403, 'Tu cuenta solo puede cambiar las plantillas de su turno.');
 
         if (!Ajuste::where('clave', self::clavePlantilla($turno, $lado))->exists()) {
             return response()->json([
@@ -313,6 +322,10 @@ class ControlEscolarController extends Controller
         $hora      = $ahora->format('H:i');
         $fechaHora = $ahora->format('Y-m-d H:i:00');
         $grupo     = $this->gruposLote[$alumno->grupo_id] ?? $this->grupoCacheado((int) $alumno->grupo_id);
+
+        if (!$this->puedeTurno($grupo->turno ?? null)) {
+            return $this->respuestaOtroTurno();   // el Encargado de un turno no registra alumnos del otro
+        }
 
         $modo = $d['modo'] ?? 'Auto';
 
@@ -438,6 +451,39 @@ class ControlEscolarController extends Controller
     private array $alumnosLote = [];
     private array $gruposLote = [];
     private bool $enLote = false;
+
+    /** Turno al que está limitado quien hace la petición (Encargado de Control Escolar): null = sin límite (Secretario Escolar). */
+    private ?string $turnoLimite = null;
+
+    private function turnoDe(?string $t): string
+    {
+        return $t === 'Vespertino' ? 'Vespertino' : 'Matutino';
+    }
+
+    /** ¿Puede esta cuenta tocar datos de ese turno? */
+    private function puedeTurno(?string $turno): bool
+    {
+        return $this->turnoLimite === null || $this->turnoDe($turno) === $this->turnoLimite;
+    }
+
+    private function respuestaOtroTurno(): JsonResponse
+    {
+        return response()->json(['ok' => false, 'mensaje' => 'Tu cuenta solo puede trabajar con el turno ' . strtolower((string) $this->turnoLimite) . '.'], 403);
+    }
+
+    /**
+     * Deja en los datos solo lo del turno de la cuenta (alumnos, horarios por clave "Turno-grado-grupo").
+     * Orientadores y permisos se dejan completos: son del plantel, no de un turno.
+     */
+    private function limitarEstado(array $d, string $turno): array
+    {
+        $d['alumnos'] = array_values(array_filter($d['alumnos'] ?? [], fn ($a) => $this->turnoDe($a['turno'] ?? null) === $turno));
+
+        $h = (array) ($d['horarios'] ?? []);
+        $d['horarios'] = (object) array_filter($h, fn ($v, $k) => str_starts_with((string) $k, $turno . '-'), ARRAY_FILTER_USE_BOTH);
+
+        return $d;
+    }
     private array $asisLote = [];       // alumno_id => registros de asistencia (con fecha_hora y estatus)
     private array $nuevasLote = [];     // filas por guardar al final del lote
     private array $actualizarLote = []; // [alumno_id, fecha_hora, estatus] por actualizar al final del lote
@@ -690,8 +736,10 @@ class ControlEscolarController extends Controller
     public function estado(Request $request): Response
     {
         // "-q2": si cambia la forma de los datos (llave del QR), los equipos con la versión anterior descargan todo de nuevo
+        // Un Encargado de turno recibe solo los datos de su turno: su marca de versión lleva el turno ("-tm" / "-tv"), así nunca se mezcla con la del Secretario
+        $limite  = $request->user()?->turnoLimitado();
         $huellas = $this->huellas();
-        $huella  = $huellas['total'] . '-q2';
+        $huella  = $huellas['total'] . '-q2' . $this->sufijoTurno($limite);
         $etag    = '"' . $huella . '"';
 
         // Responde al instante "sin cambios" (304): el navegador ya tiene la versión actual (sin leer asistencias ni armar la respuesta)
@@ -699,7 +747,9 @@ class ControlEscolarController extends Controller
             return response()->json(null, 304)->setEtag($huella);
         }
 
-        $gz = $this->estadoComprimido($huellas['base'], $huella);
+        $gz = $limite === null
+            ? $this->estadoComprimido($huellas['base'], $huella)
+            : $this->estadoComprimidoDeTurno($huellas, $huella, $limite);
 
         // Los equipos que aceptan gzip (todos los navegadores) reciben el estado YA comprimido: antes el servidor lo comprimía
         // una vez por cada equipo y por cada cambio. Ahora se comprime una sola vez para todos.
@@ -764,13 +814,36 @@ class ControlEscolarController extends Controller
     /** Lo mismo que /api/sica/estado, pero incluido en la página al abrirla con sesión iniciada (misma versión guardada y misma marca) */
     public function paraPagina(): array
     {
+        $limite  = auth()->user()?->turnoLimitado();
         $huellas = $this->huellas();
-        $huella  = $huellas['total'] . '-q2';
+        $huella  = $huellas['total'] . '-q2' . $this->sufijoTurno($limite);
+        $datos   = $this->estadoActual($huellas['base'], $huellas['total'] . '-q2');
 
         return [
             'etag'  => '"' . $huella . '"',
-            'datos' => $this->estadoActual($huellas['base'], $huella),
+            'datos' => $limite === null ? $datos : $this->limitarEstado($datos, $limite),
         ];
+    }
+
+    private function sufijoTurno(?string $turno): string
+    {
+        return $turno === null ? '' : ($turno === 'Vespertino' ? '-tv' : '-tm');
+    }
+
+    /** Estado ya filtrado y comprimido de un turno (se arma una vez por versión y lo comparten los equipos de ese turno) */
+    private function estadoComprimidoDeTurno(array $huellas, string $huella, string $turno): string
+    {
+        $clave = 'sica.estado.cur.g.' . strtolower($turno);
+        $g = Cache::get($clave);
+        if (is_array($g) && ($g['h'] ?? null) === $huella) {
+            return $g['gz'];
+        }
+
+        $datos = $this->limitarEstado($this->estadoActual($huellas['base'], $huellas['total'] . '-q2'), $turno);
+        $gz = gzencode((string) json_encode($datos, JSON_INVALID_UTF8_SUBSTITUTE), 4);
+        Cache::put($clave, ['h' => $huella, 'gz' => $gz], 600);
+
+        return $gz;
     }
 
     /** Deja listo todo lo que pide el primer visitante (al encender el servidor): despierta la base de datos y llena las cachés */
@@ -940,6 +1013,13 @@ class ControlEscolarController extends Controller
                 : Alumno::where('client_key', $clave)->first();
         }
 
+        if ($alumno && $this->turnoLimite !== null) {
+            $turnoAlumno = Grupo::where('id', $alumno->grupo_id)->value('turno');
+            if (!$this->puedeTurno($turnoAlumno)) {
+                return $this->respuestaOtroTurno();
+            }
+        }
+
         if ($alumno) {
             DB::transaction(function () use ($alumno) {
                 Asistencia::where('alumno_id', $alumno->id)->delete();
@@ -960,6 +1040,10 @@ class ControlEscolarController extends Controller
         $grado = (int) ($d['grado'] ?? 0);
         $n     = (int) ($d['grupo'] ?? 0);
         $turno = (($d['turno'] ?? '') === 'Vespertino') ? 'Vespertino' : 'Matutino';
+
+        if (!$this->puedeTurno($turno)) {
+            return $this->respuestaOtroTurno();
+        }
 
         if ($grado < 1 || $grado > 3 || $n < 1 || $n > 4) {
             return response()->json(['ok' => false, 'mensaje' => 'Grado o grupo no válido'], 422);
@@ -1000,6 +1084,12 @@ class ControlEscolarController extends Controller
 
         if (!$objetivos) {
             return response()->json(['ok' => false, 'mensaje' => 'No se indicó ningún grupo válido'], 422);
+        }
+
+        foreach ($objetivos as [, , $turnoObjetivo]) {
+            if (!$this->puedeTurno($turnoObjetivo)) {
+                return $this->respuestaOtroTurno();   // no se borra nada si alguno es de otro turno
+            }
         }
 
         $quitarConfig = !empty($d['configuracion']);
@@ -1108,6 +1198,12 @@ class ControlEscolarController extends Controller
 
     private function guardarTodo(array $db, bool $soloAsistencias = false): JsonResponse
     {
+        // Encargado de un turno: lo que llegue de otro turno se ignora (aunque el navegador lo mande)
+        if ($this->turnoLimite !== null) {
+            $db = $this->limitarEstado($db, $this->turnoLimite);
+            $db['horarios'] = (array) $db['horarios'];
+        }
+
         // Orientadores y grupos se guardan por separado: un problema con un alumno no impide que se guarden.
         // Los siguientes lotes de una lista grande llegan vacíos: así no se hace ninguna consulta ni guardado de más.
         if (!$soloAsistencias && (!empty($db['orientadores']) || !empty($db['horarios']))) {
