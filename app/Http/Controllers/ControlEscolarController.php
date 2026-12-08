@@ -304,6 +304,11 @@ class ControlEscolarController extends Controller
 
         $alumno = $this->buscarAlumno($d);
         if (!$alumno) {
+            // No es un alumno: puede ser personal no docente (su credencial también lleva QR)
+            if ($respuestaPersonal = $this->registrarPersonal($d)) {
+                return $respuestaPersonal;
+            }
+
             return response()->json(['ok' => false, 'mensaje' => 'Alumno no encontrado'], 404);
         }
 
@@ -562,6 +567,119 @@ class ControlEscolarController extends Controller
         }
 
         return response()->json(['ok' => true, 'resultados' => $resultados]);
+    }
+
+    /** Minutos de tolerancia en la entrada del personal no docente (0 = a la hora exacta de su turno) */
+    private const TOLERANCIA_PERSONAL = 0;
+
+    /**
+     * Personal no docente de un escaneo (por CURP o por el código del QR). Son pocas personas, por eso se busca directo en su tabla.
+     */
+    private function buscarPersonal(array $d): ?object
+    {
+        $base = DB::table('personal_no_docente')->whereNotNull('curp')->where('curp', '!=', '');
+
+        if (!empty($d['curp'])) {
+            return $base->where('curp', strtoupper(trim((string) $d['curp'])))->first(['id', 'nombre', 'curp', 'turno']);
+        }
+
+        $codigo = substr(strtolower((string) ($d['qr'] ?? '')), 0, 16);
+        if ($codigo === '') {
+            return null;
+        }
+
+        foreach ($base->get(['id', 'nombre', 'curp', 'turno']) as $p) {
+            if (hash_equals(self::codigoQr($p->curp), $codigo)) {
+                return $p;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Registra la entrada o la salida de una persona del personal no docente (mismas reglas que un alumno,
+     * con el horario normal de su turno). Devuelve null si el escaneo no es de nadie del personal.
+     */
+    private function registrarPersonal(array $d): ?JsonResponse
+    {
+        $p = $this->buscarPersonal($d);
+        if (!$p) {
+            return null;
+        }
+
+        if (!$this->puedeTurno($p->turno)) {
+            return $this->respuestaOtroTurno();
+        }
+
+        $ahora = now();
+        if (!empty($d['diferido']) && !empty($d['fecha']) && !empty($d['hora'])) {
+            $escaneo = Carbon::createFromFormat('Y-m-d H:i', $d['fecha'] . ' ' . $d['hora'], config('app.timezone'));
+            if ($escaneo->lessThanOrEqualTo($ahora->copy()->addMinutes(2)) && $escaneo->greaterThanOrEqualTo($ahora->copy()->subDays(3)->startOfDay())) {
+                $ahora = $escaneo;
+            }
+        }
+
+        $hora = $ahora->format('H:i');
+        $fechaHora = $ahora->format('Y-m-d H:i:00');
+        $dia = $ahora->toDateString();
+        $hoy = collect(DB::table('asistencias_personal')->where('personal_id', $p->id)
+            ->where('fecha_hora', '>=', $dia . ' 00:00:00')
+            ->where('fecha_hora', '<', $ahora->copy()->addDay()->toDateString() . ' 00:00:00')
+            ->orderBy('fecha_hora')->get(['fecha_hora', 'estatus']));
+        $entrada = $hoy->first(fn ($x) => $x->estatus !== 'Salida');
+        $salida  = $hoy->first(fn ($x) => $x->estatus === 'Salida');
+        $horaDe  = fn ($x) => Carbon::parse($x->fecha_hora)->format('H:i');
+
+        [$minEntrada, $minSalida] = MovimientoAutomatico::horario(null, null, $p->turno);
+        $minAhora = (int) $ahora->format('G') * 60 + (int) $ahora->format('i');
+        $modo = $d['modo'] ?? 'Auto';
+
+        if ($modo === 'Auto') {
+            $modo = MovimientoAutomatico::resolver($minAhora, $minEntrada, $minSalida, (bool) $entrada, (bool) $salida);
+
+            if ($modo === 'Completo') {
+                return response()->json(['ok' => false, 'mensaje' => $p->nombre . ': ya tiene entrada (' . $horaDe($entrada) . ') y salida (' . $horaDe($salida) . ') de hoy'], 409);
+            }
+            if ($modo === 'Salida' && $entrada && MovimientoAutomatico::esRepetida($minAhora, $minEntrada, $minSalida)) {
+                return response()->json(['ok' => false, 'mensaje' => $p->nombre . ': la entrada ya estaba registrada (' . $horaDe($entrada) . ')'], 409);
+            }
+        } elseif ($modo === 'Entrada' && $entrada) {
+            return response()->json(['ok' => false, 'mensaje' => $p->nombre . ': la entrada ya estaba registrada (' . $horaDe($entrada) . ')'], 409);
+        } elseif ($modo === 'Salida' && $salida) {
+            return response()->json(['ok' => false, 'mensaje' => $p->nombre . ': la salida ya estaba registrada (' . $horaDe($salida) . ')'], 409);
+        }
+
+        $limite = $minEntrada + self::TOLERANCIA_PERSONAL;
+        $estatus = $modo === 'Salida' ? 'Salida' : ($minAhora > $limite ? 'Retardo' : 'Asistencia');
+
+        // Una salida en el mismo minuto que la entrada no debe pisarla: se anota un minuto después
+        if ($estatus === 'Salida' && $hoy->contains(fn ($x) => substr((string) $x->fecha_hora, 0, 19) === $fechaHora && $x->estatus !== 'Salida')) {
+            $fechaHora = $ahora->copy()->addMinute()->format('Y-m-d H:i:00');
+        }
+
+        // Si el teléfono reintenta el mismo escaneo no se duplica el registro
+        if (!$hoy->contains(fn ($x) => substr((string) $x->fecha_hora, 0, 19) === $fechaHora)) {
+            DB::table('asistencias_personal')->insert(['personal_id' => $p->id, 'estatus' => $estatus, 'fecha_hora' => $fechaHora, 'created_at' => now(), 'updated_at' => now()]);
+        }
+
+        return response()->json([
+            'ok'      => true,
+            'fecha'   => $ahora->format('Y-m-d'),
+            'hora'    => $hora,
+            'estatus' => $estatus,
+            'modo'    => $modo,
+            'retardo' => null,
+            'retardo_entrada' => null,
+            'alumno'  => [
+                'personal' => true,
+                'nombre'   => $p->nombre,
+                'curp'     => (string) $p->curp,
+                'grado'    => null,
+                'grupo'    => null,
+                'turno'    => $p->turno ?: 'Matutino',
+            ],
+        ]);
     }
 
     /**

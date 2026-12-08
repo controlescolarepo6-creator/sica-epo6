@@ -473,7 +473,7 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
 <div id="selector-pestanas-superior" class="mb-4">
  <label class="form-label mb-2 text-uppercase fs-6">Selecciona tu sección:</label>
  <div class="row g-2 text-center justify-content-center" id="fila-pestanas">
- @foreach([['alumno','fa-user-graduate','Portal del Alumno'],['lector','fa-qrcode','Lector Fijo (Entrada/Salida)'],['orientador','fa-users-rectangle','Panel de Orientadores'],['control','fa-user-gear','Control Escolar']] as $t)
+ @foreach([['alumno','fa-user-graduate','Portal del Alumno'],['lector','fa-qrcode','Lector Fijo (Entrada/Salida)'],['orientador','fa-users-rectangle','Panel de Orientadores'],['control','fa-user-gear','Control Escolar'],['personal','fa-user-tie','Personal No Docente']] as $t)
  <div class="col-md-3 col-tab-pestana">
  <div id="tab-{{ $t[0] }}" role="button" tabindex="0" aria-pressed="false" onclick="seleccionarPerfil('{{ $t[0] }}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();seleccionarPerfil('{{ $t[0] }}')}" class="profile-card p-3">
  <i class="fa-solid {{ $t[1] }} mb-1 text-secondary" style="font-size:1.4rem" aria-hidden="true"></i>
@@ -483,6 +483,68 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  @endforeach
  </div>
 </div>
+<!-- ===== 5. PERSONAL NO DOCENTE (solo Control Escolar: Secretario y Encargados) ===== -->
+<div id="panel-personal" class="panel-perfil d-none">
+ <div class="text-center mb-3">
+  <h5 class="fw-bold text-uppercase mb-1" style="color:#800020">Personal No Docente <span class="badge bg-secondary ms-2 align-middle txt-turno-activo">Matutino</span></h5>
+  <p class="small text-muted mb-0">Sube la lista con nombre y CURP, mira cómo queda su credencial y revisa su asistencia por día, semana o mes.</p>
+ </div>
+
+ <!-- 1. Lista -->
+ <div class="p-3 bg-light rounded-4 border shadow-sm mb-4">
+  <h6 class="fw-bold mb-2" style="color:#800020">1. Subir lista del personal</h6>
+  <div class="row g-3 align-items-end mb-2">
+   <div class="col-md-8"><label class="form-label small">Archivo (.xlsx/.xls/.csv/.pdf) con dos columnas: <b>Nombre completo</b> y <b>CURP</b>. Se darán de alta en el turno elegido (si la CURP ya existe, se actualiza esa persona).</label><input type="file" id="archivo-personal" class="form-control form-control-sm" accept=".xlsx,.xls,.csv,.pdf"></div>
+   <div class="col-md-4"><button onclick="subirPersonal()" class="btn btn-vinotinto btn-sm w-100 py-2 fw-semibold">Subir Personal</button></div>
+  </div>
+  <div id="resumen-personal" class="small text-muted"></div>
+  <div id="rechazados-personal" class="small text-danger mt-1"></div>
+  <div id="lista-personal-actual" class="small mt-2"></div>
+ </div>
+
+ <!-- 2. Credencial -->
+ <div class="p-3 bg-light rounded-4 border shadow-sm mb-4">
+  <h6 class="fw-bold mb-2" style="color:#800020">2. Cómo se ve la credencial</h6>
+  <div class="row g-2 align-items-end mb-3">
+   <div class="col-md-6"><label class="form-label small mb-1" for="sel-personal-cred">Persona</label><select id="sel-personal-cred" class="form-select form-select-sm" onchange="elegirPersonalCred(this.value)"></select></div>
+   <div class="col-md-3"><label class="form-label small mb-1" for="sel-hoja-pdf-personal">Tamaño de hoja</label><select id="sel-hoja-pdf-personal" class="form-select form-select-sm sel-hoja-pdf" onchange="cambiarHoja(this.value)"><option value="carta">Carta (21.6 × 27.9 cm)</option><option value="oficio">Oficio (21.6 × 33.0 cm)</option></select></div>
+   <div class="col-md-3"><label class="form-label small mb-1" for="sel-voltear-personal">Al voltear la hoja</label><select id="sel-voltear-personal" class="form-select form-select-sm"><option value="largo" selected>Por el borde largo</option><option value="corto">Por el borde corto</option></select></div>
+  </div>
+  <div class="row g-3 justify-content-center">
+   <div class="col-md-5 text-center"><div class="small fw-semibold mb-1">Frente</div><canvas id="prev-personal-frente" class="preview-credencial" width="380" height="240" style="display:none"></canvas></div>
+   <div class="col-md-5 text-center"><div class="small fw-semibold mb-1">Reverso</div><canvas id="prev-personal-reverso" class="preview-credencial" width="380" height="240" style="display:none"></canvas></div>
+  </div>
+  <div id="msg-prev-personal" class="small text-muted text-center mt-2"></div>
+  <div class="d-flex gap-2 flex-wrap justify-content-center mt-3">
+   <button id="btn-personal-uno-frente" onclick="descargarCredencialesPersonal('frente', true)" class="btn btn-outline-dark btn-sm">Descargar FRENTE (persona elegida)</button>
+   <button id="btn-personal-uno-reverso" onclick="descargarCredencialesPersonal('reverso', true)" class="btn btn-outline-dark btn-sm">Descargar REVERSO (persona elegida)</button>
+   <button id="btn-personal-frente" onclick="descargarCredencialesPersonal('frente')" class="btn btn-vinotinto btn-sm">Descargar FRENTE de todo el turno</button>
+   <button id="btn-personal-reverso" onclick="descargarCredencialesPersonal('reverso')" class="btn btn-vinotinto btn-sm">Descargar REVERSO de todo el turno</button>
+  </div>
+  <div class="form-text text-center">En las credenciales del personal no docente, grado y grupo llevan un guion (-). El QR se escanea en el Lector Fijo igual que el de los alumnos.</div>
+ </div>
+
+ <!-- 3. Gráfica y reportes -->
+ <div class="p-3 bg-light rounded-4 border shadow-sm mb-3">
+  <h6 class="fw-bold mb-2" style="color:#800020">3. Asistencia y reportes</h6>
+  <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+   <select id="sel-periodo-personal" class="form-select form-select-sm" style="width:auto" onchange="cargarReportePersonal()" aria-label="Periodo del reporte"><option value="dia">Por día</option><option value="semana">Por semana</option><option value="mes">Por mes</option></select>
+   <input type="date" id="fecha-personal" class="form-control form-control-sm" style="width:auto" title="Fecha a consultar (se toma su semana o su mes)" onchange="cargarReportePersonal()">
+   <button type="button" onclick="descargarReportePersonal('Excel')" class="btn btn-success btn-sm">Descargar Excel</button>
+   <button type="button" onclick="descargarReportePersonal('PDF')" class="btn btn-danger btn-sm">Descargar PDF</button>
+  </div>
+  <div id="subtitulo-personal" class="small fw-semibold mb-2" style="color:#800020"></div>
+  <div class="row g-2 text-center mb-3">
+   <div class="col-6 col-md-3"><div class="p-2 bg-white border rounded-3"><div class="small text-secondary">Personal</div><div class="fw-bold fs-5" id="pe-total">0</div></div></div>
+   <div class="col-6 col-md-3"><div class="p-2 bg-white border rounded-3"><div class="small text-secondary">Asistencias</div><div class="fw-bold fs-5 text-success" id="pe-asis">0</div></div></div>
+   <div class="col-6 col-md-3"><div class="p-2 bg-white border rounded-3"><div class="small text-secondary">Retardos</div><div class="fw-bold fs-5 text-danger" id="pe-ret">0</div></div></div>
+   <div class="col-6 col-md-3"><div class="p-2 bg-white border rounded-3"><div class="small text-secondary">Sin registro</div><div class="fw-bold fs-5 text-secondary" id="pe-falta">0</div></div></div>
+  </div>
+  <div class="bg-white border rounded-3 p-2 mb-3"><canvas id="grafica-personal" height="110"></canvas></div>
+  <div id="tabla-reporte-personal" class="small"></div>
+ </div>
+</div>
+
 <!-- ===== 1. PORTAL DEL ALUMNO ===== -->
 <div id="panel-alumno" class="panel-perfil d-none">
  <!-- ===== PLANTILLA OFICIAL DE CREDENCIALES (solo Control Escolar, dentro del Portal del Alumno) ===== -->
@@ -722,21 +784,6 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <div id="resumen-orientadores" class="small text-muted"></div>
  <div id="estado-sync-orientadores" class="small mt-1"></div>
  <div id="lista-orientadores-actual" class="small mt-2"></div>
- </div>
- <!-- SOLO CONTROL ESCOLAR: personal no docente (intendencia, etc.): lista de nombres para sus credenciales -->
- <div id="bloque-personal-control" class="p-3 bg-light rounded-4 border shadow-sm mb-4 d-none">
- <h6 class="fw-bold mb-2" style="color:#800020">Personal No Docente <span class="badge bg-secondary ms-2 align-middle txt-turno-activo">Matutino</span></h6>
- <div class="row g-3 align-items-end mb-2">
- <div class="col-md-8"><label class="form-label small">Archivo (.xlsx/.xls/.csv/.pdf) con los nombres completos, uno por renglón. Se darán de alta en el turno elegido.</label><input type="file" id="archivo-personal" class="form-control form-control-sm" accept=".xlsx,.xls,.csv,.pdf"></div>
- <div class="col-md-4"><button onclick="subirPersonal()" class="btn btn-vinotinto btn-sm w-100 py-2 fw-semibold">Subir Personal</button></div>
- </div>
- <div id="resumen-personal" class="small text-muted"></div>
- <div id="lista-personal-actual" class="small mt-2"></div>
- <div class="d-flex gap-2 flex-wrap mt-2">
- <button id="btn-personal-frente" onclick="descargarCredencialesPersonal('frente')" class="btn btn-vinotinto btn-sm">Descargar credenciales: FRENTE</button>
- <button id="btn-personal-reverso" onclick="descargarCredencialesPersonal('reverso')" class="btn btn-outline-dark btn-sm">Descargar credenciales: REVERSO</button>
- </div>
- <div class="form-text">En las credenciales del personal no docente, grado y grupo llevan un guion (-).</div>
  </div>
  <!-- SOLO CONTROL ESCOLAR: horario de entrada/salida y orientador del grupo -->
  <div id="bloque-horario-control" class="p-3 bg-light rounded-4 border shadow-sm mb-4 d-none">
@@ -2227,9 +2274,9 @@ function mostrarSeccion(id) {
  $('#btn-regresar-panel').removeClass('d-none');
  const esDirSub = (rol === 'director' || rol === 'subdirector');
  $('#tab-lector').closest('.col-tab-pestana').toggleClass('d-none', esDirSub);
- $('#fila-pestanas .col-tab-pestana').not($('#tab-lector').closest('.col-tab-pestana'))
- .removeClass('col-md-3').addClass(esDirSub ? 'col-md-4' : 'col-md-3');
- if (!esDirSub) $('#fila-pestanas .col-tab-pestana').removeClass('col-md-4').addClass('col-md-3');
+ $('#tab-personal').closest('.col-tab-pestana').toggleClass('d-none', rol !== 'control');   // Personal No Docente: solo Control Escolar (Secretario y Encargados)
+ const nPestanas = $('#fila-pestanas .col-tab-pestana').not('.d-none').length;
+ $('#fila-pestanas .col-tab-pestana').removeClass('col-md-3 col-md-4 col-md').addClass(nPestanas <= 3 ? 'col-md-4' : (nPestanas === 4 ? 'col-md-3' : 'col-md'));
  seleccionarPerfil(rol === 'control' ? 'control' : 'orientador');
  }
  // En teléfono, el orientador solo ve la cámara de escaneo
@@ -2297,6 +2344,7 @@ function seleccionarPerfil(perfil) {
  $('#tab-' + perfil).addClass('active').attr('aria-pressed', 'true'); $('#panel-' + perfil).removeClass('d-none');
  if (perfil === 'orientador') { configurarPanelOrientador(); renderTabla(); }
  if (perfil === 'control') renderStats();
+ if (perfil === 'personal') abrirPanelPersonal();
  // La cámara del lector fijo ya NO se enciende sola: solo con el botón "Encender / Apagar Cámara". El lector físico funciona sin cámara.
  if (perfil === 'lector') { camFijaManual = true; setTimeout(() => $('#res-cam-fija').removeClass('text-success text-danger').text(''), 0); }
  if (perfil === 'alumno') refrescarPreviewPlantillaOficial(); // vista previa de la plantilla oficial (solo la ve Control Escolar)
@@ -3235,6 +3283,7 @@ function textoRetardoFinal(minEnt, minSal) {
 }
 const parRetardoFinal = (minEnt, minSal) => { const t = textoRetardoFinal(minEnt, minSal); return t ? ' (' + t + ')' : ''; };
 function detalleRegistro(tipo, a, hora, extra) {
+ if (a && a.personal) return tipo + ' registrada: ' + a.nombre + ' · Personal no docente · ' + (a.turno || '') + ' · CURP: ' + (a.curp || '') + ' · ' + h12(hora) + (extra ? ' · ' + extra : '');
  // A qué grupo y orientador(a) se mandó el registro (el alumno siempre va a SU grupo, aunque lo escanee otro orientador)
  let ori = '';
  try { const h = db.horarios[claveGrupo(a.grado, a.grupo, a.turno)], o = h && h.orientadorId ? db.orientadores.find(x => x.id === h.orientadorId) : null; ori = o ? o.nombre : ''; } catch (e) {}
@@ -3465,7 +3514,8 @@ function registrarDesconocido(curp, modo) {
    // El servidor avisa si ya pasó la tolerancia del grupo (de entrada o de salida)
    // El servidor solo manda retardo cuando es la salida (ya con entrada y salida): retardo_entrada + retardo
    const mEnt = d.retardo_entrada ? Number(d.retardo_entrada.minutos) || 0 : 0, mSal = d.retardo ? Number(d.retardo.minutos) || 0 : 0;
-   return {ok:true, modo: d.modo || modo, retardo: textoRetardoFinal(mEnt, mSal), msg:detalleRegistro(d.modo || modo, al, d.hora || horaAhora(), '') + parRetardoFinal(mEnt, mSal)};
+   const esP = !!al.personal, tarde = esP && d.estatus === 'Retardo';   // personal no docente: el servidor avisa el retardo de entrada al escanear
+   return {ok:true, modo: d.modo || modo, retardo: esP ? (tarde ? 'Retardo' : null) : textoRetardoFinal(mEnt, mSal), msg:detalleRegistro(d.modo || modo, al, d.hora || horaAhora(), tarde ? 'Retardo de entrada' : '') + (esP ? '' : parRetardoFinal(mEnt, mSal))};
   }
   if (r.status === 404) return {ok:false, msg:'QR no reconocido: ' + curp};
   if (r.status === 409) return {ok:false, msg:(d && d.mensaje) || 'Ya estaba registrado.'};
@@ -3584,7 +3634,6 @@ function configurarPanelOrientador() {
  const o = rolActivo === 'orientador';
  $('#bloque-camara-orientador').toggleClass('d-none', c);
  $('#bloque-orientadores-control').toggleClass('d-none', !c);
- $('#bloque-personal-control').toggleClass('d-none', !c);
  if (c) cargarPersonal();
  $('#bloque-listas-orientador').toggleClass('d-none', !c);
  $('#bloque-grupos-cargados').toggleClass('d-none', !c);
@@ -4587,8 +4636,11 @@ function actualizarVistaPreviaCredencial() {
 /* Datos que se escriben sobre la plantilla (Word o PDF). El nombre va como se guardó:
    Apellido paterno, Apellido materno y Nombre(s). */
 function datosCredencial(a) {
- // Personal no docente: no tiene grado ni grupo (ni CURP ni QR): en esos renglones va un guion
- if (a.personal) return {nombre: a.nombre || '', curp: '-', qr: '', conQR: false, grado: '-', grupo: '-', turno: a.turno || ''};
+ // Personal no docente: no tiene grado ni grupo (en esos renglones va un guion); lleva su CURP y su QR si tiene CURP
+ if (a.personal) {
+  const curpP = String(a.curp || '').toUpperCase(), qrP = curpP ? qrValorDe(curpP) : '';
+  return {nombre: a.nombre || '', curp: curpP || '-', qr: qrP || '', conQR: !!(curpP && qrP), grado: '-', grupo: '-', turno: a.turno || ''};
+ }
  return {
   // En la vista previa de edición lo vacío se deja vacío; en el PDF y en la lista se avisa con (SIN NOMBRE) / (SIN CURP)
   nombre: a.nombre || (a.vistaPrevia ? '' : '(SIN NOMBRE)'), curp: a.curp || (a.vistaPrevia ? '' : '(SIN CURP)'),
@@ -4726,7 +4778,21 @@ function descargarCredencialesLado(lado) {
 }
 
 /* ============ PERSONAL NO DOCENTE ============ */
-let personalLista = [];
+let personalLista = [];        // [{id, nombre, curp, turno}] (el servidor ya manda solo lo permitido a esta cuenta)
+let personalSel = '';          // persona elegida para ver su credencial
+let reportePersonal = null;    // último reporte recibido del servidor
+let chartPersonal = null, _vigilaPersonal = null, _cargandoReportePersonal = false, _reintentosPrevPersonal = 0;
+const panelPersonalVisible = () => !$('#panel-personal').hasClass('d-none') && !$('#vista-sistema').hasClass('d-none');
+const personalDelTurno = () => personalLista.filter(p => p.turno === turnoActivo).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+const datosPersonal = p => ({personal: true, nombre: p.nombre, curp: p.curp || '', turno: p.turno, grado: '', grupo: ''});
+const dmaFecha = f => f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4);   // 2026-12-08 -> 08/12/2026
+function abrirPanelPersonal() {
+ if (!$('#fecha-personal').val()) $('#fecha-personal').val(hoy());
+ $('#sel-voltear-personal').val($('#sel-voltear').val() || 'largo');
+ renderPersonal();   // pinta la lista y, como el panel ya está a la vista, también pide el reporte y dibuja la credencial
+ cargarPersonal();
+ if (!_vigilaPersonal) _vigilaPersonal = setInterval(() => { if (panelPersonalVisible() && !document.hidden) cargarReportePersonal(); }, 15000);   // asistencias nuevas sin recargar
+}
 function cargarPersonal() {
  return fetchT('/api/sica/personal', {headers: {'Accept': 'application/json'}}, 15000)
   .then(r => r.ok ? r.json() : null).then(d => { if (d && d.ok) { personalLista = d.personal || []; renderPersonal(); } })
@@ -4735,31 +4801,73 @@ function cargarPersonal() {
 function renderPersonal() {
  const caja = $('#lista-personal-actual');
  if (!caja.length) return;
- const abierta = caja.find('details').prop('open');
- const lista = personalLista.filter(p => p.turno === turnoActivo).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
- if (!lista.length) { caja.html('<span class="text-muted">Aún no hay personal no docente del turno ' + esc(turnoActivo) + '.</span>'); return; }
- const filas = lista.map(p => '<div class="ori-item"><div class="fw-semibold">' + esc(p.nombre) + '</div>' +
-  '<button type="button" data-p="' + esc(p.id) + '" onclick="eliminarPersonal(this.dataset.p)" class="btn btn-outline-danger btn-sm">Eliminar</button></div>').join('');
- caja.html('<details class="ori-desplegable"' + (abierta ? ' open' : '') + '><summary>Ver personal no docente del turno ' + esc(turnoActivo) + ' (' + lista.length + ')</summary><div class="ori-lista">' + filas + '</div></details>');
+ const lista = personalDelTurno(), sinCurp = lista.filter(p => !p.curp).length;
+ if (!lista.some(p => p.id === personalSel)) personalSel = lista.length ? lista[0].id : '';
+ $('#sel-personal-cred').html(lista.length ? lista.map(p => '<option value="' + esc(p.id) + '">' + esc(p.nombre) + (p.curp ? '' : ' (sin CURP)') + '</option>').join('') : '<option value="">Sin personal</option>').val(personalSel);
+ if (!lista.length) {
+  caja.html('<span class="text-muted">Aún no hay personal no docente del turno ' + esc(turnoActivo) + '.</span>');
+ } else {
+  const filas = lista.map(p => '<tr><td>' + esc(p.nombre) + '</td><td>' + (p.curp ? '<span class="font-monospace">' + esc(p.curp) + '</span>' : '<span class="badge bg-warning text-dark">Sin CURP</span>') + '</td>' +
+   '<td class="text-center text-nowrap"><button type="button" data-p="' + esc(p.id) + '" onclick="elegirPersonalCred(this.dataset.p)" class="btn btn-outline-dark btn-sm me-1">Ver credencial</button>' +
+   '<button type="button" data-p="' + esc(p.id) + '" onclick="eliminarPersonal(this.dataset.p)" class="btn btn-outline-danger btn-sm">Eliminar</button></td></tr>').join('');
+  caja.html('<div class="fw-semibold mb-1">' + lista.length + ' persona(s) del turno ' + esc(turnoActivo) + (sinCurp ? ' · ' + sinCurp + ' sin CURP (su credencial no llevará QR)' : '') + '</div>' +
+   '<div class="table-responsive border rounded-3 bg-white" style="max-height:320px;overflow:auto"><table class="table table-sm table-striped align-middle mb-0 small"><thead class="table-dark"><tr><th>Nombre</th><th>CURP</th><th></th></tr></thead><tbody>' + filas + '</tbody></table></div>');
+ }
+ if (panelPersonalVisible()) { pintarPreviewPersonal(); cargarReportePersonal(); }
+}
+function elegirPersonalCred(id) { personalSel = String(id); $('#sel-personal-cred').val(personalSel); pintarPreviewPersonal(); }
+/* Vista previa de frente y reverso con la plantilla del turno (la misma que se imprime) */
+function pintarPreviewPersonal() {
+ const fr = document.getElementById('prev-personal-frente'), rv = document.getElementById('prev-personal-reverso');
+ if (!fr || !rv || !panelPersonalVisible()) return;
+ const p = personalLista.find(x => x.id === personalSel);
+ $('#msg-prev-personal').text(p ? (p.curp ? '' : 'Esta persona no tiene CURP: su credencial saldrá sin código QR. Vuelve a subir la lista con su CURP.') : 'Sube la lista para ver la credencial.');
+ if (!p) { fr.style.display = 'none'; rv.style.display = 'none'; return; }
+ fr.style.display = ''; rv.style.display = '';
+ const d = datosPersonal(p);
+ pintarCredencialCanvas(fr, d, 'frente', null, 560);
+ pintarCredencialCanvas(rv, d, 'reverso', null, 560);
+ if (!plantillaDe(p.turno, 'frente') || !plantillaDe(p.turno, 'reverso')) { if (_reintentosPrevPersonal++ < 20) setTimeout(pintarPreviewPersonal, 1000); }   // la plantilla de Word aún se está bajando
+ else _reintentosPrevPersonal = 0;
 }
 function llamarPersonal(url, metodo, cuerpo) {
  return fetchT(url, {method: metodo, headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') || ''}, body: cuerpo ? JSON.stringify(cuerpo) : undefined}, 20000)
-  .then(r => r.json().catch(() => ({})).then(d => ({...d, ok: r.ok && d.ok !== false, status: r.status})));
+  .then(r => r.json().catch(() => ({})).then(d => {
+   if (!r.ok && !d.mensaje) d.mensaje = (d.errors && Object.values(d.errors)[0][0]) || d.message || '';
+   return {...d, ok: r.ok && d.ok !== false, status: r.status};
+  }));
+}
+/* ---- Leer el archivo: Nombre completo + CURP (con o sin encabezados, en cualquier orden) ---- */
+const esEncPersonal = r => ORI_CEL(r).some(c => /^(nombre|nombres|nombre completo|personal|curp)/.test(norm(c)));
+const esCurpCelda = c => { const t = String(c || '').trim(); return t.length >= 10 && !/\s/.test(t) && /\d/.test(t) && /[A-Za-z]/.test(t); };   // un nombre no lleva números
+function filasAPersonal(rows) {
+ rows = rows.filter(r => r && r.some(x => x != null && String(x).trim() !== ''));
+ let iN = -1, iC = -1;
+ if (rows.length && esEncPersonal(rows[0])) {
+  const h = ORI_CEL(rows.shift()).map(norm);
+  iC = h.findIndex(c => /^curp/.test(c));
+  iN = h.findIndex(c => /^(nombre|nombres|nombre completo|personal)/.test(c));
+ }
+ return rows.map(r => {
+  const c = ORI_CEL(r), curp = iC >= 0 ? (c[iC] || '') : (c.find(esCurpCelda) || '');
+  const nombre = iN >= 0 ? (c[iN] || '') : c.filter(x => x && x !== curp).join(' ');
+  return {nombre: nombre.replace(/\s+/g, ' ').trim(), curp: curp.replace(/\s+/g, '').toUpperCase()};
+ }).filter(x => x.nombre);
 }
 function subirPersonal() {
  if (!permisoPermite()) return;
  const inp = $('#archivo-personal')[0];
- if (!inp.files.length) { alert('Selecciona un archivo con los nombres del personal no docente.'); return; }
- const esEnc = r => /^(nombre|nombres|nombre completo|personal)/.test(norm(ORI_CEL(r)[0] || ''));
- leerFilasVarios(inp, ['xlsx', 'xls', 'csv', 'pdf'], esEnc, rows => {
-  rows = rows.filter(r => r && r.some(x => x != null && String(x).trim() !== ''));
-  if (rows.length && esEnc(rows[0])) rows.shift();
-  const nombres = rows.map(r => (ORI_CEL(r).find(Boolean) || '').replace(/\s+/g, ' ').trim()).filter(Boolean);
-  if (!nombres.length) { alert('El archivo no trae nombres. Pon un nombre completo por renglón.'); return; }
-  if (!confirm('¿Dar de alta ' + nombres.length + ' nombre(s) de personal no docente en el turno ' + turnoActivo + '?')) return;
-  llamarPersonal('/api/sica/personal', 'POST', {nombres: nombres, turno: turnoActivo}).then(d => {
+ if (!inp.files.length) { alert('Selecciona un archivo con el nombre y la CURP del personal no docente.'); return; }
+ leerFilasVarios(inp, ['xlsx', 'xls', 'csv', 'pdf'], esEncPersonal, rows => {
+  const lista = filasAPersonal(rows);
+  if (!lista.length) { alert('El archivo no trae personal. Pon el nombre completo y la CURP en cada renglón.'); return; }
+  const sin = lista.filter(x => !x.curp).length;
+  if (!confirm('¿Dar de alta ' + lista.length + ' persona(s) de personal no docente en el turno ' + turnoActivo + '?' + (sin ? '\n' + sin + ' no traen CURP (no tendrán código QR hasta que las subas con su CURP).' : ''))) return;
+  llamarPersonal('/api/sica/personal', 'POST', {personal: lista, turno: turnoActivo}).then(d => {
    if (!d.ok) { alert(d.mensaje || 'No se pudo guardar la lista.'); return; }
-   $('#resumen-personal').text('Nuevos: ' + d.nuevos + '. Ya existían: ' + d.existentes + '.');
+   const rech = d.rechazados || [];
+   $('#resumen-personal').text('Nuevos: ' + d.nuevos + '. Actualizados: ' + (d.actualizados || 0) + '. Ya existían: ' + d.existentes + (rech.length ? '. Sin guardar: ' + rech.length + '.' : '.'));
+   $('#rechazados-personal').html(rech.length ? 'No se guardaron:<br>' + rech.map(x => esc(x.nombre) + ' (' + esc(x.curp) + '): ' + esc(x.motivo)).join('<br>') : '');
    $('#archivo-personal').val('');
    cargarPersonal();
   }).catch(() => alert('No se pudo guardar la lista. Revisa tu conexión e inténtalo de nuevo.'));
@@ -4767,19 +4875,80 @@ function subirPersonal() {
 }
 function eliminarPersonal(id) {
  const p = personalLista.find(x => x.id === id);
- if (!p || !confirm('¿Eliminar a ' + p.nombre + ' de la lista de personal no docente?')) return;
+ if (!p || !confirm('¿Eliminar a ' + p.nombre + ' de la lista de personal no docente? También se borrarán sus asistencias.')) return;
  llamarPersonal('/api/sica/personal/' + encodeURIComponent(id), 'DELETE').then(d => {
   if (!d.ok) { alert(d.mensaje || 'No se pudo eliminar.'); return; }
   cargarPersonal();
  }).catch(() => alert('No se pudo eliminar. Revisa tu conexión.'));
 }
-function descargarCredencialesPersonal(lado) {
+/* Credenciales en PDF: de la persona elegida o de todo el turno (una cara por archivo, como las de los alumnos) */
+function descargarCredencialesPersonal(lado, soloUna) {
  if (!permisoPermite()) return;
- const l = personalLista.filter(p => p.turno === turnoActivo).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
-  .map(p => ({personal: true, nombre: p.nombre, curp: '', turno: p.turno, grado: '', grupo: ''}));
- if (!l.length) { alert('Primero sube la lista del personal no docente de este turno.'); return; }
- generarPDFLado(l, 'credenciales_personal_' + lado + '_' + turnoActivo + '.pdf', document.getElementById('btn-personal-' + lado),
-  lado === 'frente' ? 'Descargar credenciales: FRENTE' : 'Descargar credenciales: REVERSO', lado);
+ const personas = soloUna ? personalLista.filter(p => p.id === personalSel) : personalDelTurno();
+ if (!personas.length) { alert(soloUna ? 'Elige primero a una persona de la lista.' : 'Primero sube la lista del personal no docente de este turno.'); return; }
+ $('#sel-voltear').val($('#sel-voltear-personal').val() || 'largo');   // generarPDFLado lee de ahí cómo se voltea la hoja
+ const limpio = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+ const idBtn = 'btn-personal-' + (soloUna ? 'uno-' : '') + lado;
+ const texto = $('#' + idBtn).text();
+ generarPDFLado(personas.map(datosPersonal), soloUna ? 'credencial_personal_' + lado + '_' + limpio(personas[0].nombre) + '.pdf' : 'credenciales_personal_' + lado + '_' + turnoActivo + '.pdf',
+  document.getElementById(idBtn), texto, lado);
+}
+/* ---- Asistencia del personal: resumen, gráfica, tabla y descargas por día, semana o mes ---- */
+function textoPeriodoPersonal(r) {
+ if (r.periodo === 'mes') return 'Mes de ' + new Date(r.desde + 'T12:00:00').toLocaleDateString('es-MX', {month: 'long', year: 'numeric'}) + ' (del ' + dmaFecha(r.desde) + ' al ' + dmaFecha(r.hasta) + ')';
+ if (r.periodo === 'semana') return 'Semana del ' + dmaFecha(r.desde) + ' al ' + dmaFecha(r.hasta);
+ return 'Día: ' + dmaFecha(r.desde);
+}
+function cargarReportePersonal() {
+ if (!panelPersonalVisible() || _cargandoReportePersonal) return Promise.resolve();
+ _cargandoReportePersonal = true;
+ const url = '/api/sica/personal/reporte?periodo=' + encodeURIComponent($('#sel-periodo-personal').val() || 'dia') + '&fecha=' + encodeURIComponent($('#fecha-personal').val() || hoy()) + '&turno=' + encodeURIComponent(turnoActivo);
+ return fetchT(url, {headers: {'Accept': 'application/json'}}, 20000)
+  .then(r => r.ok ? r.json() : null)
+  .then(d => { if (d && d.ok) { reportePersonal = d; pintarReportePersonal(); } })
+  .catch(() => {})
+  .then(() => {
+   _cargandoReportePersonal = false;
+   if (reportePersonal && reportePersonal.turno !== turnoActivo) cargarReportePersonal();   // cambió de turno mientras llegaba: se pide el del turno actual
+  });
+}
+function pintarReportePersonal() {
+ const r = reportePersonal;
+ if (!r) return;
+ $('#subtitulo-personal').text('Asistencia del personal no docente · Turno ' + r.turno + ' · ' + textoPeriodoPersonal(r));
+ $('#pe-total').text(r.personas); $('#pe-asis').text(r.totales.asistencias); $('#pe-ret').text(r.totales.retardos); $('#pe-falta').text(r.totales.faltas);
+ dibujarGraficaPersonal(r);
+ const MAX = 400, color = {'Asistencia': 'bg-success', 'Retardo': 'bg-danger', 'Sin registro': 'bg-secondary', 'Solo salida': 'bg-info text-dark'};
+ if (!r.filas.length) { $('#tabla-reporte-personal').html('<span class="text-muted">Sin registros en este periodo.</span>'); return; }
+ const filas = r.filas.slice(0, MAX).map(x => '<tr><td>' + dmaFecha(x.fecha) + '</td><td>' + esc(x.nombre) + '</td><td>' + (x.entrada ? h12(x.entrada) : '—') + '</td><td>' + (x.salida ? h12(x.salida) : (x.entrada ? 'Pendiente' : '—')) +
+  '</td><td><span class="badge ' + (color[x.estatus] || 'bg-secondary') + '">' + esc(x.estatus) + '</span></td></tr>').join('');
+ $('#tabla-reporte-personal').html('<div class="table-responsive border rounded-3 bg-white" style="max-height:360px;overflow:auto"><table class="table table-sm table-striped align-middle mb-0 small"><thead class="table-dark"><tr><th>Fecha</th><th>Nombre</th><th>Entrada</th><th>Salida</th><th>Estatus</th></tr></thead><tbody>' + filas + '</tbody></table></div>' +
+  (r.filas.length > MAX ? '<div class="form-text">Se muestran los primeros ' + MAX + ' renglones; el Excel y el PDF traen todos.</div>' : ''));
+}
+function dibujarGraficaPersonal(r) {
+ const cv = document.getElementById('grafica-personal');
+ if (!cv || typeof Chart === 'undefined' || !libsOk('Chart')) return;
+ const etq = r.por_dia.map(x => r.periodo === 'mes' ? x.fecha.slice(8) : new Date(x.fecha + 'T12:00:00').toLocaleDateString('es-MX', {weekday: 'short', day: '2-digit', month: '2-digit'}));
+ const data = {labels: etq, datasets: [
+  {label: 'Asistencias', data: r.por_dia.map(x => x.asistencias), backgroundColor: '#198754'},
+  {label: 'Retardos', data: r.por_dia.map(x => x.retardos), backgroundColor: '#dc3545'},
+  {label: 'Sin registro', data: r.por_dia.map(x => x.faltas), backgroundColor: '#6c757d'}
+ ]};
+ const titulo = 'Asistencia del personal no docente - Turno ' + r.turno + ' - ' + textoPeriodoPersonal(r);
+ if (chartPersonal) { chartPersonal.data = data; chartPersonal.options.plugins.title.text = titulo; chartPersonal.update(); return; }
+ chartPersonal = new Chart(cv, {type: 'bar', data: data, options: {
+  responsive: true, maintainAspectRatio: true, animation: false,
+  plugins: {legend: {position: 'bottom'}, title: {display: true, text: titulo, font: {size: 13, weight: 'bold'}, color: '#800020', padding: {bottom: 10}}},
+  scales: {x: {stacked: true}, y: {stacked: true, beginAtZero: true, ticks: {precision: 0}}}
+ }});
+}
+function descargarReportePersonal(formato) {
+ if (!permisoPermite()) return;
+ const r = reportePersonal;
+ if (!r || !r.filas.length) { alert('No hay asistencias del personal no docente en este periodo para descargar.'); return; }
+ const tp = textoPeriodoPersonal(r), tag = {dia: 'Dia_', semana: 'Semana_', mes: 'Mes_'}[r.periodo] + dmaFecha(r.desde).replace(/\//g, '-') + (r.periodo === 'dia' ? '' : '_al_' + dmaFecha(r.hasta).replace(/\//g, '-'));
+ const filas = r.filas.map(x => ({Fecha: dmaFecha(x.fecha), CURP: x.curp || '—', Nombre: x.nombre, Turno: r.turno, Entrada: x.entrada ? h12(x.entrada) : '—', Salida: x.salida ? h12(x.salida) : (x.entrada ? 'Pendiente' : '—'), Estatus: x.estatus}));
+ descargar('Reporte_personal_no_docente_' + r.turno + '_' + tag, filas, formato, ['Reporte de asistencia del personal no docente', 'Turno ' + r.turno, tp]);
 }
 
 function generarPDFCredenciales(alumnos, nombreArchivo, boton, textoBoton, onFin) {

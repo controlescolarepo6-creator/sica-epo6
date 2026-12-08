@@ -27,6 +27,20 @@ Todos los equipos lo consultan unas 2 veces por segundo en `public/pulso.php` (n
 y en cuanto cambia descargan lo nuevo: los cambios se ven en menos de un segundo. Si `pulso.php` no responde, el sistema vuelve solo a las
 consultas de siempre (cada 1.2 a 3.5 s). La carpeta `storage/framework` debe poder escribirse (ya lo está en XAMPP, Codespaces y Render).
 
+## Personal no docente (sección propia de Control Escolar)
+Solo **Control Escolar** ve la sección **Personal No Docente** (el Secretario Escolar y los dos Encargados; cada Encargado solo trabaja con su turno).
+Los dos Encargados (`encargado.matutino@epo6.edu.mx` y `encargado.vespertino@epo6.edu.mx`) usan la misma contraseña inicial `prepa06`.
+En esa sección:
+1. **Subir lista:** archivo .xlsx/.xls/.csv/.pdf con **Nombre completo** y **CURP**. La CURP identifica a la persona (si se vuelve a subir, se actualiza en vez de duplicarse).
+   Las CURP que no tengan 18 caracteres no se guardan y se muestran en rojo. Sin CURP se da de alta, pero su credencial sale sin QR.
+2. **Credencial:** vista previa de frente y reverso con la plantilla del turno y descarga en PDF (de la persona elegida o de todo el turno). Grado y grupo llevan un guion (-).
+3. **Asistencia y reportes:** gráfica, resumen y tabla por **día, semana o mes**, con descarga en **Excel** y **PDF**.
+La asistencia se registra al escanear el QR de la credencial en el Lector Fijo (o con el teléfono), igual que a los alumnos: el sistema reconoce solo si es alumno o personal.
+Entrada y salida se deciden con el horario normal del turno (Matutino 07:10 a 14:00, Vespertino 13:10 a 20:00); llegar después de la hora de entrada cuenta como Retardo
+(la tolerancia se cambia en `TOLERANCIA_PERSONAL` de `ControlEscolarController.php`). Un día sin ningún registro del turno no cuenta como falta.
+Los escaneos del personal necesitan conexión con el servidor (no se guardan sin internet como los de los alumnos).
+Al actualizar el sistema se ejecuta `php artisan migrate` (lo hace solo `sica:preparar`): agrega la CURP y la tabla `asistencias_personal`.
+
 ## Plantillas de credencial (Word o PDF)
 El diseño de la credencial es un archivo de Word (.docx) o un PDF: `FrenteMatutino.docx`, `FrenteVespertino.docx` y `Reverso.docx`
 (carpeta `public/plantillas`). El sistema los lee y escribe encima nombre, CURP, grado, grupo, turno y el QR de cada alumno,

@@ -8,5 +8,10 @@ class PersonalNoDocente extends Model
 {
     protected $table = 'personal_no_docente';
 
-    protected $fillable = ['nombre', 'turno'];
+    protected $fillable = ['nombre', 'curp', 'turno'];
+
+    public function asistencias()
+    {
+        return $this->hasMany(AsistenciaPersonal::class, 'personal_id');
+    }
 }

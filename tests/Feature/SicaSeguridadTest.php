@@ -43,7 +43,9 @@ class SicaSeguridadTest extends TestCase
             $this->assertStringStartsWith('$2y$', $u->getAuthPassword());
             $this->assertTrue(Hash::check('prepa06', $u->getAuthPassword()));
         }
-        $this->assertSame(4, User::count());
+        // Secretario Escolar + Encargado Matutino + Encargado Vespertino + Director + Subdirector + Orientadores
+        $this->assertSame(6, User::count());
+        $this->assertSame(['Matutino', 'Vespertino'], User::where('rol', 'control')->whereNotNull('turno')->orderBy('turno')->pluck('turno')->all());
     }
 
     public function test_login_correcto_devuelve_el_rol_del_servidor(): void

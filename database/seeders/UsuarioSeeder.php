@@ -14,7 +14,7 @@ class UsuarioSeeder extends Seeder
     public const CUENTAS = [
         // Secretario Escolar: la cuenta de siempre; entra a los dos turnos y administra todo (contraseñas, orientadores, permisos).
         ['rol' => 'control',     'name' => 'Secretario Escolar',                 'email' => 'control.escolar@epo6.edu.mx',       'turno' => null],
-        // Encargados de Control Escolar: una cuenta por turno, limitada a su turno. Por ahora comparten la contraseña inicial.
+        // Encargados de Control Escolar: una cuenta por turno, limitada a su turno. Los dos entran con la misma contraseña inicial (prepa06).
         ['rol' => 'control',     'name' => 'Encargado de Control Escolar (Matutino)',   'email' => 'encargado.matutino@epo6.edu.mx',   'turno' => 'Matutino'],
         ['rol' => 'control',     'name' => 'Encargado de Control Escolar (Vespertino)', 'email' => 'encargado.vespertino@epo6.edu.mx', 'turno' => 'Vespertino'],
         ['rol' => 'director',    'name' => 'Director',                     'email' => 'director@epo6.edu.mx'],

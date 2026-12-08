@@ -73,10 +73,11 @@ Route::middleware('auth')->group(function () {
         ->middleware(['sica:control', 'pulso:p'])
         ->name('sica.plantilla.anterior');
 
-    // Personal no docente (intendencia): Control Escolar sube la lista de nombres para sus credenciales.
+    // Personal no docente (intendencia): Control Escolar sube la lista (nombre y CURP) para sus credenciales y ve sus reportes de asistencia.
     // El Encargado solo ve y cambia su turno; el Secretario Escolar, los dos.
     Route::middleware('sica:control')->prefix('/api/sica/personal')->group(function () {
         Route::get('/', [PersonalController::class, 'index'])->name('sica.personal');
+        Route::get('/reporte', [PersonalController::class, 'reporte'])->middleware('throttle:120,1,personal-reporte')->name('sica.personal.reporte');
         Route::post('/', [PersonalController::class, 'store'])->middleware('throttle:60,1,personal')->name('sica.personal.guardar');
         Route::delete('/{id}', [PersonalController::class, 'destroy'])->whereNumber('id')->middleware('throttle:60,1,personal')->name('sica.personal.borrar');
     });
