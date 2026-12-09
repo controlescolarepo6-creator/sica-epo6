@@ -569,9 +569,6 @@ class ControlEscolarController extends Controller
         return response()->json(['ok' => true, 'resultados' => $resultados]);
     }
 
-    /** Minutos de tolerancia en la entrada del personal no docente (0 = a la hora exacta de su turno) */
-    private const TOLERANCIA_PERSONAL = 0;
-
     /**
      * Personal no docente de un escaneo (por CURP o por el código del QR). Son pocas personas, por eso se busca directo en su tabla.
      */
@@ -631,7 +628,9 @@ class ControlEscolarController extends Controller
         $salida  = $hoy->first(fn ($x) => $x->estatus === 'Salida');
         $horaDe  = fn ($x) => Carbon::parse($x->fecha_hora)->format('H:i');
 
-        [$minEntrada, $minSalida] = MovimientoAutomatico::horario(null, null, $p->turno);
+        // Horario y tolerancias del personal de su turno (los que configuró Control Escolar en "Horario del personal"; si no, los normales)
+        $horPersonal = PersonalController::horarioDe($p->turno);
+        [$minEntrada, $minSalida] = MovimientoAutomatico::horario($horPersonal['entrada'], $horPersonal['salida'], $p->turno);
         $minAhora = (int) $ahora->format('G') * 60 + (int) $ahora->format('i');
         $modo = $d['modo'] ?? 'Auto';
 
@@ -650,7 +649,7 @@ class ControlEscolarController extends Controller
             return response()->json(['ok' => false, 'mensaje' => $p->nombre . ': la salida ya estaba registrada (' . $horaDe($salida) . ')'], 409);
         }
 
-        $limite = $minEntrada + self::TOLERANCIA_PERSONAL;
+        $limite = $minEntrada + $horPersonal['tolEntrada'];
         $estatus = $modo === 'Salida' ? 'Salida' : ($minAhora > $limite ? 'Retardo' : 'Asistencia');
 
         // Una salida en el mismo minuto que la entrada no debe pisarla: se anota un minuto después

@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Ajuste;
 use App\Models\PersonalNoDocente;
+use App\Support\MovimientoAutomatico;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -26,6 +28,72 @@ class PersonalController extends Controller
     /** Minutos de tolerancia: entrada = igual que en ControlEscolarController (0); salida = 30, como en los grupos de alumnos */
     private const TOLERANCIA_ENTRADA = 0;
     private const TOLERANCIA_SALIDA = 30;
+
+    /**
+     * Horario y tolerancias del personal no docente de un turno: lo que configuró Control Escolar en "Horario del personal" o,
+     * si no ha configurado nada, el horario normal del turno. Lo usan el Lector (para decidir Entrada/Salida y el retardo) y el reporte.
+     * Devuelve ['entrada' => 'HH:MM', 'salida' => 'HH:MM', 'tolEntrada' => min, 'tolSalida' => min].
+     */
+    public static function horarioDe(?string $turno): array
+    {
+        $turno = $turno === 'Vespertino' ? 'Vespertino' : 'Matutino';
+        $h = self::HORARIO[$turno] + ['tolEntrada' => self::TOLERANCIA_ENTRADA, 'tolSalida' => self::TOLERANCIA_SALIDA];
+
+        try {
+            $j = json_decode((string) optional(Ajuste::find('personal_horario_' . $turno))->valor, true);
+        } catch (\Throwable) {
+            $j = null;
+        }
+        if (!is_array($j)) {
+            return $h;
+        }
+
+        $e = MovimientoAutomatico::aMinutos($j['entrada'] ?? null);
+        $s = MovimientoAutomatico::aMinutos($j['salida'] ?? null);
+        if ($e !== null && $s !== null && $s > $e) {
+            $h['entrada'] = sprintf('%02d:%02d', intdiv($e, 60), $e % 60);
+            $h['salida']  = sprintf('%02d:%02d', intdiv($s, 60), $s % 60);
+        }
+        foreach (['tolEntrada', 'tolSalida'] as $k) {
+            if (isset($j[$k]) && is_numeric($j[$k])) {
+                $h[$k] = max(0, min(180, (int) $j[$k]));
+            }
+        }
+
+        return $h;
+    }
+
+    /** Horario del personal del turno (para llenar el formulario). */
+    public function horario(Request $request): JsonResponse
+    {
+        $d = $request->validate(['turno' => 'nullable|in:Matutino,Vespertino']);
+        $turno = $this->turnoPermitido($request, $d['turno'] ?? null);
+
+        return response()->json(['ok' => true, 'turno' => $turno] + self::horarioDe($turno));
+    }
+
+    /** Guarda el horario y las tolerancias del personal de un turno (cada turno tiene el suyo). */
+    public function guardarHorario(Request $request): JsonResponse
+    {
+        $d = $request->validate([
+            'turno'      => 'nullable|in:Matutino,Vespertino',
+            'entrada'    => ['required', 'regex:/^([01]?\d|2[0-3]):[0-5]\d$/'],
+            'salida'     => ['required', 'regex:/^([01]?\d|2[0-3]):[0-5]\d$/'],
+            'tolEntrada' => 'required|integer|min:0|max:180',
+            'tolSalida'  => 'required|integer|min:0|max:180',
+        ]);
+        $turno = $this->turnoPermitido($request, $d['turno'] ?? null);
+
+        if (MovimientoAutomatico::aMinutos($d['salida']) <= MovimientoAutomatico::aMinutos($d['entrada'])) {
+            return response()->json(['ok' => false, 'mensaje' => 'La hora de salida debe ser después de la hora de entrada.'], 422);
+        }
+
+        Ajuste::updateOrCreate(['clave' => 'personal_horario_' . $turno], ['valor' => json_encode([
+            'entrada' => $d['entrada'], 'salida' => $d['salida'], 'tolEntrada' => (int) $d['tolEntrada'], 'tolSalida' => (int) $d['tolSalida'],
+        ])]);
+
+        return response()->json(['ok' => true, 'turno' => $turno] + self::horarioDe($turno));
+    }
 
     /** "07:10" -> 430 */
     private static function minutos(string $hhmm): int
@@ -59,15 +127,42 @@ class PersonalController extends Controller
         return implode(' ', array_merge(array_slice($t, $i), array_slice($t, 0, $i)));
     }
 
-    /** Acomoda por apellidos a todo el personal del turno (botón "Acomodar por apellidos"). Si dos nombres quedarían iguales, se deja el original. */
+    /**
+     * Lo contrario: "Apellido1 Apellido2 Nombre(s)" -> "Nombre(s) Apellido1 Apellido2".
+     * ("de la Cruz Pérez Juan" -> "Juan de la Cruz Pérez"; con tres palabras o menos, el nombre es la última).
+     */
+    public static function nombrePrimero(string $nombre): string
+    {
+        $t = preg_split('/\s+/u', trim($nombre), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        if (count($t) < 2) {
+            return $nombre;
+        }
+        $particulas = ['de', 'del', 'la', 'las', 'los', 'y', 'e', 'van', 'von', 'san', 'santa', 'mc', 'mac'];
+        $i = 0;
+        for ($k = count($t) >= 3 ? 2 : 1; $k > 0; $k--) {
+            while ($i < count($t) - 2 && in_array(mb_strtolower($t[$i]), $particulas, true)) {
+                $i++;
+            }
+            $i++;
+        }
+        $i = min($i, count($t) - 1);
+
+        return implode(' ', array_merge(array_slice($t, $i), array_slice($t, 0, $i)));
+    }
+
+    /**
+     * Acomoda a todo el personal del turno: modo "apellidos" (Apellidos + Nombre) o "nombre" (Nombre + Apellidos). Se puede ir y volver las veces
+     * que haga falta. Si dos nombres quedarían iguales, se deja el original.
+     */
     public function acomodar(Request $request): JsonResponse
     {
-        $d = $request->validate(['turno' => 'nullable|in:Matutino,Vespertino']);
+        $d = $request->validate(['turno' => 'nullable|in:Matutino,Vespertino', 'modo' => 'nullable|in:apellidos,nombre']);
+        $alReves = ($d['modo'] ?? 'apellidos') === 'nombre';
         $turno = $this->turnoPermitido($request, $d['turno'] ?? null);
         $cambiados = $omitidos = 0;
 
         foreach (PersonalNoDocente::where('turno', $turno)->orderBy('nombre')->get() as $p) {
-            $nuevo = self::apellidosPrimero($p->nombre);
+            $nuevo = $alReves ? self::nombrePrimero($p->nombre) : self::apellidosPrimero($p->nombre);
             if ($nuevo === $p->nombre) {
                 continue;
             }
@@ -335,9 +430,9 @@ class PersonalController extends Controller
         // asistencias / retardos / faltas se conservan como antes; los demás alimentan las gráficas en porcentaje:
         //   ok = asistencia sin ningún retardo, ret_entrada y ret_salida = personas con ese retardo, base = renglones del periodo
         $tot = ['asistencias' => 0, 'retardos' => 0, 'faltas' => 0, 'ok' => 0, 'ret_entrada' => 0, 'ret_salida' => 0, 'base' => 0];
-        $hor = self::HORARIO[$turno];
-        $limEntrada = self::minutos($hor['entrada']) + self::TOLERANCIA_ENTRADA;
-        $limSalida = self::minutos($hor['salida']) + self::TOLERANCIA_SALIDA;
+        $hor = self::horarioDe($turno);
+        $limEntrada = self::minutos($hor['entrada']) + $hor['tolEntrada'];
+        $limSalida = self::minutos($hor['salida']) + $hor['tolSalida'];
 
         for ($dia = $desde->copy(); $dia->lte($hasta); $dia->addDay()) {
             $f = $dia->toDateString();

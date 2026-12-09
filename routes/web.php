@@ -80,6 +80,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/reporte', [PersonalController::class, 'reporte'])->middleware('throttle:120,1,personal-reporte')->name('sica.personal.reporte');
         Route::post('/', [PersonalController::class, 'store'])->middleware('throttle:60,1,personal')->name('sica.personal.guardar');
         Route::put('/{id}', [PersonalController::class, 'update'])->whereNumber('id')->middleware('throttle:60,1,personal')->name('sica.personal.editar');
+        Route::get('/horario', [PersonalController::class, 'horario'])->middleware('throttle:120,1,personal-horario')->name('sica.personal.horario');
+        Route::put('/horario', [PersonalController::class, 'guardarHorario'])->middleware('throttle:30,1,personal-horario-guardar')->name('sica.personal.horario.guardar');
         Route::put('/apellidos', [PersonalController::class, 'acomodar'])->middleware('throttle:10,1,personal-acomodar')->name('sica.personal.acomodar');
         Route::delete('/', [PersonalController::class, 'destroyAll'])->middleware('throttle:10,1,personal-borrar-todos')->name('sica.personal.borrar.todos');
         Route::delete('/{id}', [PersonalController::class, 'destroy'])->whereNumber('id')->middleware('throttle:60,1,personal')->name('sica.personal.borrar');

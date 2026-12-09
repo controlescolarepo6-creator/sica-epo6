@@ -146,8 +146,6 @@ body.modo-lector-fijo #lector-registros-control{display:none !important}
 body.modo-lector-fijo .camera-box-ref{max-width:min(100%,560px);margin-left:auto;margin-right:auto}
 body.modo-lector-fijo #res-cam-fija{font-size:1.25rem;min-height:48px}
 /* CURP del personal no docente: una sola línea, letras parejas y columna con ancho fijo (antes se cortaba y se veía desalineada) */
-.curp-personal{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.82rem;letter-spacing:.06em;white-space:nowrap;display:inline-block;padding:.15rem .5rem;border-radius:.4rem;background:#f4eef0;color:#5a0016;font-weight:600}
-.curp-personal-input{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase}
 .tabla-personal .col-curp-personal{width:1%;white-space:nowrap;text-align:center}
 .tabla-personal td,.tabla-personal th{vertical-align:middle}
 body.modo-movil #selector-pestanas-superior,
@@ -509,9 +507,23 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
   <div id="lista-personal-actual" class="small mt-2"></div>
  </div>
 
- <!-- 2. Credencial -->
+ <!-- 2. Horario y tolerancia del personal (uno por turno) -->
  <div class="p-3 bg-light rounded-4 border shadow-sm mb-4">
-  <h6 class="fw-bold mb-2" style="color:#800020">2. Cómo se ve la credencial</h6>
+  <h6 class="fw-bold mb-1" style="color:#800020">2. Horario y tolerancia del personal <span class="badge bg-secondary ms-1 align-middle txt-turno-activo">Matutino</span></h6>
+  <p class="small text-muted mb-2">Cada turno tiene su propio horario. El Lector lo usa para decidir si el escaneo es Entrada o Salida y para marcar el retardo; el reporte y las gráficas del personal también.</p>
+  <div class="row g-2 align-items-end">
+   <div class="col-6 col-md-2"><label class="form-label small mb-1" for="hor-pers-ent">Entrada</label><input type="time" id="hor-pers-ent" class="form-control form-control-sm"></div>
+   <div class="col-6 col-md-2"><label class="form-label small mb-1" for="hor-pers-sal">Salida</label><input type="time" id="hor-pers-sal" class="form-control form-control-sm"></div>
+   <div class="col-6 col-md-3"><label class="form-label small mb-1" for="hor-pers-te" title="Minutos después de la hora de entrada en que todavía no es retardo">Tolerancia entrada</label><div class="input-group input-group-sm"><input type="number" inputmode="numeric" min="0" max="180" step="1" id="hor-pers-te" class="form-control"><span class="input-group-text">min</span></div></div>
+   <div class="col-6 col-md-3"><label class="form-label small mb-1" for="hor-pers-ts" title="Minutos después de la hora de salida en que todavía no es retardo de salida">Tolerancia salida</label><div class="input-group input-group-sm"><input type="number" inputmode="numeric" min="0" max="180" step="1" id="hor-pers-ts" class="form-control"><span class="input-group-text">min</span></div></div>
+   <div class="col-12 col-md-2"><button type="button" onclick="guardarHorarioPersonal()" class="btn btn-vinotinto btn-sm w-100 py-2 fw-semibold">Guardar horario</button></div>
+  </div>
+  <div id="msg-horario-personal" class="small text-muted mt-2"></div>
+ </div>
+
+ <!-- 3. Credencial -->
+ <div class="p-3 bg-light rounded-4 border shadow-sm mb-4">
+  <h6 class="fw-bold mb-2" style="color:#800020">3. Cómo se ve la credencial</h6>
   <div class="row g-2 align-items-end mb-3">
    <div class="col-md-6"><label class="form-label small mb-1" for="sel-personal-cred">Persona</label><select id="sel-personal-cred" class="form-select form-select-sm" onchange="elegirPersonalCred(this.value)"></select></div>
    <div class="col-md-3"><label class="form-label small mb-1" for="sel-hoja-pdf-personal">Tamaño de hoja</label><select id="sel-hoja-pdf-personal" class="form-select form-select-sm sel-hoja-pdf" onchange="cambiarHoja(this.value)"><option value="carta">Carta (21.6 × 27.9 cm)</option><option value="oficio">Oficio (21.6 × 33.0 cm)</option></select></div>
@@ -520,7 +532,7 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
   <div class="row g-2 align-items-end mb-3 p-2 rounded-3 border bg-white">
    <div class="col-12 small fw-semibold" style="color:#800020">Editar datos de la credencial (si la CURP o el nombre están mal)</div>
    <div class="col-md-5"><label class="form-label small mb-1" for="edit-nombre-personal">Nombre completo</label><input type="text" id="edit-nombre-personal" class="form-control form-control-sm" autocomplete="off" maxlength="150" oninput="editarPersonalEnVivo()"></div>
-   <div class="col-md-4"><label class="form-label small mb-1" for="edit-curp-personal">CURP</label><input type="text" id="edit-curp-personal" class="form-control form-control-sm curp-personal-input" autocomplete="off" maxlength="18" spellcheck="false" oninput="editarPersonalEnVivo()"></div>
+   <div class="col-md-4"><label class="form-label small mb-1" for="edit-curp-personal">CURP</label><input type="text" id="edit-curp-personal" class="form-control form-control-sm" autocomplete="off" maxlength="18" spellcheck="false" style="text-transform:uppercase" oninput="editarPersonalEnVivo()"></div>
    <div class="col-md-3"><button type="button" id="btn-guardar-personal" onclick="guardarCambiosPersonal()" class="btn btn-success btn-sm w-100">Guardar cambios</button></div>
    <div class="col-12"><div id="curp-contador-personal" class="form-text fw-semibold m-0">La CURP debe tener exactamente 18 caracteres.</div></div>
   </div>
@@ -541,7 +553,7 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <!-- 3. Gráficas y reportes (igual que las estadísticas de los alumnos: periodo Hoy / Semana / Mes y descarga en Excel y PDF) -->
  <div class="p-4 bg-white rounded-4 border shadow-sm mb-3">
   <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2 cab-centrable">
-   <h6 class="fw-bold m-0" style="color:#800020">3. Gráficas Comparativas y Estadísticas</h6>
+   <h6 class="fw-bold m-0" style="color:#800020">4. Gráficas Comparativas y Estadísticas</h6>
    <div class="d-flex align-items-center gap-2 flex-wrap grupo-botones">
     <select id="sel-periodo-personal" class="form-select form-select-sm" style="width:auto" onchange="cargarReportePersonal()" aria-label="Periodo del reporte"><option value="dia" selected>Hoy</option><option value="semana">Semana</option><option value="mes">Mes</option></select>
     <input type="date" id="fecha-personal" class="form-control form-control-sm" style="width:auto" title="Fecha a consultar (se toma su mes o su semana)" onchange="cargarReportePersonal()">
@@ -4950,11 +4962,37 @@ function renderPersonal() {
   const filas = lista.map(p => '<tr><td>' + esc(p.nombre) + '</td><td class="col-curp-personal">' + (p.curp ? '<code>' + esc(p.curp) + '</code>' : '<span class="badge bg-warning text-dark">Sin CURP</span>') + '</td>' +
    '<td class="text-center text-nowrap"><button type="button" data-p="' + esc(p.id) + '" onclick="eliminarPersonal(this.dataset.p)" class="btn btn-outline-danger btn-sm px-3">Eliminar</button></td></tr>').join('');
   caja.html('<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"><div class="fw-semibold">' + lista.length + ' persona(s) del turno ' + esc(turnoActivo) + (sinCurp ? ' · ' + sinCurp + ' sin CURP (su credencial no llevará QR)' : '') + '</div>' +
-   '<div class="d-flex flex-wrap gap-2"><button type="button" onclick="acomodarPersonal()" class="btn btn-outline-dark btn-sm py-1 px-3 fw-semibold" title="Pasa los apellidos al inicio del nombre, como en las credenciales de los alumnos">Acomodar por apellidos</button>' +
+   '<div class="d-flex flex-wrap gap-2"><button type="button" onclick="acomodarPersonal(\'apellidos\')" class="btn btn-outline-dark btn-sm py-1 px-3 fw-semibold" title="Apellidos primero y luego el nombre, como en las credenciales de los alumnos">Acomodar por apellidos</button>' +
+   '<button type="button" onclick="acomodarPersonal(\'nombre\')" class="btn btn-outline-dark btn-sm py-1 px-3 fw-semibold" title="Nombre primero y luego los apellidos">Acomodar por nombre y apellidos</button>' +
    '<button type="button" onclick="eliminarTodoPersonal()" class="btn btn-danger btn-sm py-1 px-3 fw-semibold">Eliminar todos del turno</button></div></div>' +
    '<div class="table-responsive border rounded-3 bg-white" style="max-height:320px;overflow:auto"><table class="table table-sm table-striped align-middle mb-0 small tabla-personal"><thead class="table-dark"><tr><th>Nombre</th><th class="col-curp-personal">CURP</th><th class="text-center">Acción</th></tr></thead><tbody>' + filas + '</tbody></table></div>');
  }
- if (panelPersonalVisible()) { pintarPreviewPersonal(); cargarReportePersonal(); }
+ if (panelPersonalVisible()) { pintarPreviewPersonal(); cargarReportePersonal(); cargarHorarioPersonal(); }
+}
+/* ---- Horario y tolerancias del personal (por turno) ---- */
+let _horPersTurno = '';
+function cargarHorarioPersonal(forzar) {
+ if (!forzar && _horPersTurno === turnoActivo) return;
+ const turno = turnoActivo;
+ llamarPersonal('/api/sica/personal/horario?turno=' + encodeURIComponent(turno), 'GET').then(d => {
+  if (!d.ok || turno !== turnoActivo) return;
+  _horPersTurno = turno;
+  $('#hor-pers-ent').val(d.entrada); $('#hor-pers-sal').val(d.salida); $('#hor-pers-te').val(d.tolEntrada); $('#hor-pers-ts').val(d.tolSalida);
+  $('#msg-horario-personal').removeClass('text-success text-danger').text('Horario del personal del turno ' + turno + ': entrada ' + h12(d.entrada) + ', salida ' + h12(d.salida) + '.');
+ }).catch(() => {});
+}
+function guardarHorarioPersonal() {
+ if (!permisoPermite()) return;
+ const cuerpo = {turno: turnoActivo, entrada: $('#hor-pers-ent').val(), salida: $('#hor-pers-sal').val(), tolEntrada: parseInt($('#hor-pers-te').val(), 10), tolSalida: parseInt($('#hor-pers-ts').val(), 10)};
+ const msg = $('#msg-horario-personal').removeClass('text-success text-danger');
+ if (!cuerpo.entrada || !cuerpo.salida) { msg.addClass('text-danger').text('Pon la hora de entrada y la de salida.'); return; }
+ if (!(cuerpo.tolEntrada >= 0 && cuerpo.tolEntrada <= 180 && cuerpo.tolSalida >= 0 && cuerpo.tolSalida <= 180)) { msg.addClass('text-danger').text('La tolerancia va de 0 a 180 minutos.'); return; }
+ llamarPersonal('/api/sica/personal/horario', 'PUT', cuerpo).then(d => {
+  if (!d.ok) { msg.addClass('text-danger').text(d.mensaje || 'No se pudo guardar el horario.'); return; }
+  _horPersTurno = turnoActivo;
+  msg.addClass('text-success').text('Horario guardado para el turno ' + turnoActivo + ': entrada ' + h12(d.entrada) + ' (tolerancia ' + d.tolEntrada + ' min), salida ' + h12(d.salida) + ' (tolerancia ' + d.tolSalida + ' min). Ya vale para los siguientes escaneos y reportes.');
+  cargarReportePersonal();
+ }).catch(() => msg.addClass('text-danger').text('No se pudo guardar. Revisa tu conexión.'));
 }
 function elegirPersonalCred(id) { personalSel = String(id); $('#sel-personal-cred').val(personalSel); cargarEdicionPersonal(); pintarPreviewPersonal(); }
 /* ---- Editar los datos de la credencial (nombre y CURP): la vista previa cambia mientras escribes y "Guardar cambios" los deja en el servidor ---- */
@@ -5055,14 +5093,16 @@ function subirPersonal() {
   }).catch(() => alert('No se pudo guardar la lista. Revisa tu conexión e inténtalo de nuevo.'));
  }, msg => alert(msg));
 }
-/* Pasa los apellidos al inicio de cada nombre del turno ("Ana López Ruiz" -> "López Ruiz Ana"). Solo úsalo si la lista aún está como Nombre + Apellidos. */
-function acomodarPersonal() {
+/* Acomoda a todo el personal del turno: modo 'apellidos' (Apellidos + Nombre) o 'nombre' (Nombre + Apellidos). Se puede ir y volver cuantas veces haga falta. */
+function acomodarPersonal(modo) {
+ if (!permisoPermite()) return;
  const lista = personalDelTurno();
  if (!lista.length) { alert('No hay personal no docente en el turno ' + turnoActivo + '.'); return; }
- if (!confirm('¿Acomodar por apellidos a las ' + lista.length + ' persona(s) del turno ' + turnoActivo + '?\n\nEjemplo: "Ana López Ruiz" pasa a "López Ruiz Ana". Úsalo solo si los nombres aún están como Nombre + Apellidos; si ya llevan los apellidos primero, cancela para que no se muevan.')) return;
- llamarPersonal('/api/sica/personal/apellidos', 'PUT', {turno: turnoActivo}).then(d => {
-  if (!d.ok) { alert(d.mensaje || 'No se pudo acomodar la lista.'); return; }
-  $('#resumen-personal').text('Acomodados por apellidos: ' + (d.cambiados || 0) + (d.omitidos ? '. Sin cambiar (quedaría un nombre repetido): ' + d.omitidos : '') + '.');
+ const alReves = modo === 'nombre';
+ llamarPersonal('/api/sica/personal/apellidos', 'PUT', {turno: turnoActivo, modo: alReves ? 'nombre' : 'apellidos'}).then(d => {
+  if (!d.ok) { alert(d.mensaje || 'No se pudo acomodar la lista (error ' + d.status + ').'); return; }
+  $('#resumen-personal').text((alReves ? 'Acomodados por nombre y apellidos: ' : 'Acomodados por apellidos: ') + (d.cambiados || 0) + (d.omitidos ? '. Sin cambiar (quedaría un nombre repetido): ' + d.omitidos : '') + '.');
+  _editPersonalId = '';   // vuelve a cargar el nombre de la persona elegida en el formulario de edición
   cargarPersonal();
  }).catch(() => alert('No se pudo acomodar. Revisa tu conexión.'));
 }
