@@ -913,6 +913,11 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <p id="p-se-descargara" class="small mb-2"><span class="fw-semibold" style="color:#800020">Se descargará:</span> <span id="lbl-descarga-seleccion" class="fw-semibold">Estadísticas generales (todos los grados)</span></p>
  <div class="mb-3" style="max-width:640px;margin:0 auto"><canvas id="grafica-asistencias" height="220"></canvas></div>
  <div class="row text-center g-3" id="stats-grados"></div>
+ <!-- Al elegir un grado arriba se muestra aquí su comparativa por grupo (en porcentaje) del turno en pantalla; se ve siempre, se descarga solo con autorización -->
+ <div id="bloque-cmp-grado" class="mt-3 d-none">
+  <div class="border rounded-3 p-2 bg-white" style="max-width:760px;margin:0 auto"><canvas id="grafica-cmp-grado" height="240"></canvas></div>
+  <div id="detalle-cmp-grado" class="small text-muted text-center mt-2"></div>
+ </div>
  </div>
 
 <div id="bloque-permisos-roles" class="p-4 bg-white rounded-4 border shadow-sm mb-4 d-none">
@@ -4135,7 +4140,7 @@ function renderStats() {
  $('#st-total').text(tot);
  $('#st-asis').text(sum('Asistencias') + ' (' + pct1(sum('Asistencias'), base) + '%)');
  $('#st-ret').text((sum('Retardo entrada') + sum('Retardo salida')) + ' (' + pct1(sum('Retardo entrada') + sum('Retardo salida'), base) + '%)');
- $('#stats-grados').html(s.map(x => `<div class="col-md-4"><button id="btn-grado-${x.gradoNum}" onclick="seleccionarGrado(${x.gradoNum})" class="btn tarjeta-grado p-3 border rounded-3 bg-light w-100 text-center" title="Selecciona este grado y usa Excel o PDF (arriba) para descargar su comparativa">
+ $('#stats-grados').html(s.map(x => `<div class="col-md-4"><button id="btn-grado-${x.gradoNum}" onclick="seleccionarGrado(${x.gradoNum})" class="btn tarjeta-grado p-3 border rounded-3 bg-light w-100 text-center" title="Elige este grado para ver su comparativa por grupo (y descargarla con Excel o PDF si tienes autorización)">
  <span class="fw-bold small d-block text-secondary">${x.Grado}</span>
  <span class="text-success fw-bold d-block">Asistencias: ${x['% Asistencias']}% (${x.Asistencias} de ${x.Base})</span>
  <span class="fw-bold d-block" style="color:#dc3545">Retardo entrada: ${x['% Retardo entrada']}% (${x['Retardo entrada']} de ${x.Base})</span>
@@ -4152,6 +4157,23 @@ function actualizarBotonesGrado() {
  $('#btn-grado-' + g).toggleClass('seleccionada', sel).toggleClass('grado-desactivado', desactivado);
  });
  $('#lbl-descarga-seleccion').text(gradoSeleccionado ? ('Comparativa de ' + nomGrado[gradoSeleccionado] + ' grado (por grupo, con orientador)') : 'Estadísticas generales (todos los grados)');
+ renderComparativaGrado();
+}
+/* Comparativa por grupo del grado elegido (porcentajes de asistencia, retardo de entrada y de salida), en pantalla para quien la consulte */
+let chartCmpGrado = null;
+function renderComparativaGrado() {
+ const caja = $('#bloque-cmp-grado'), cv = document.getElementById('grafica-cmp-grado');
+ if (chartCmpGrado) { try { chartCmpGrado.destroy(); } catch (e) {} chartCmpGrado = null; }
+ if (!gradoSeleccionado || !cv || !window.Chart) { caja.addClass('d-none'); return; }
+ const periodo = $('#sel-periodo-stats').val() || 'hoy', lista = statsPorGrupo(gradoSeleccionado, periodo).filter(g => g.alumnos);
+ if (!lista.length) { caja.removeClass('d-none'); $('#detalle-cmp-grado').text('Todavía no hay listas de alumnos de ' + nomGrado[gradoSeleccionado] + ' grado en el turno ' + turnoActivo + '.'); return; }
+ const titulo = 'Comparativa de ' + nomGrado[gradoSeleccionado] + ' grado por grupo (%) - Turno ' + turnoActivo + ' - ' + tituloPeriodo(periodo, refStats());
+ caja.removeClass('d-none');
+ $('#detalle-cmp-grado').html(lista.map(g => 'Grupo ' + g.grupo + ': ' + g.alumnos + ' alumnos · Orientador(a): ' + esc(g.orientador)).join('<br>'));
+ chartCmpGrado = new Chart(cv, {type:'bar', plugins:[pluginEtiquetasPct], data:{labels: lista.map(g => 'Grupo ' + g.grupo), datasets:[
+  {label:'Asistencia (%)', data: lista.map(g => g.pAs), backgroundColor:COLORES_PCT[0]},
+  {label:'Retardo entrada (%)', data: lista.map(g => g.pRe), backgroundColor:COLORES_PCT[1]},
+  {label:'Retardo salida (%)', data: lista.map(g => g.pRs), backgroundColor:COLORES_PCT[2]}]}, options: opcionesPct(titulo, 13)});
 }
 /* Etiquetas "93.3%" sobre cada barra (también salen en las imágenes del Excel y del PDF) */
 const pluginEtiquetasPct = {id:'etiquetasPct', afterDatasetsDraw: chart => {
