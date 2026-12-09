@@ -1317,12 +1317,41 @@ class ControlEscolarController extends Controller
     }
 
     /** Guarda solo orientadores y grupos (rápido): así aparecen en la pantalla de inicio aunque lo demás falle o tarde */
-    /** Encargado de turno: de los horarios solo se guardan los de su turno (siempre como arreglo, no como objeto) */
+    /**
+     * Encargado de turno: puede asignar orientadores a grupos de AMBOS turnos (así un orientador que también tiene grupo en la tarde
+     * aparece de inmediato en la lista de inicio de sesión vespertina), pero las horas y tolerancias solo las cambia en SU turno:
+     * en los grupos del otro turno se conservan las que ya estaban guardadas.
+     */
     private function datosOrientadoresDelTurno(array $db): array
     {
-        if ($this->turnoLimite !== null) {
-            $db['horarios'] = (array) $this->limitarEstado($db, $this->turnoLimite)['horarios'];
+        if ($this->turnoLimite === null) {
+            return $db;
         }
+
+        $horarios = (array) ($db['horarios'] ?? []);
+        $ajenos   = array_filter(array_keys($horarios), fn ($k) => $this->datosDeClave((string) $k)[3] !== $this->turnoLimite);
+
+        if ($ajenos) {
+            $existentes = Grupo::select('grado', 'nombre', 'turno', 'hora_entrada', 'hora_salida', 'tolerancia_entrada', 'tolerancia_salida')
+                ->get()->keyBy(fn ($g) => $g->grado . '|' . $g->nombre . '|' . $g->turno);
+
+            foreach ($ajenos as $clave) {
+                [$grado, , $nombre, $turno] = $this->datosDeClave((string) $clave);
+                $g = $existentes[$grado . '|' . $nombre . '|' . $turno] ?? null;
+                $h = is_array($horarios[$clave]) ? $horarios[$clave] : [];
+
+                $h['entrada'] = $g?->hora_entrada;
+                $h['salida']  = $g?->hora_salida;
+                unset($h['tolEntrada'], $h['tolSalida']);
+                if ($g) {
+                    $h['tolEntrada'] = $g->tolerancia_entrada;
+                    $h['tolSalida']  = $g->tolerancia_salida;
+                }
+                $horarios[$clave] = $h;
+            }
+        }
+
+        $db['horarios'] = $horarios;
 
         return $db;
     }
