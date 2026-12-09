@@ -2173,6 +2173,7 @@ function cambiarTurnoSecretario(t) {
  pintarSelectorTurnoSecretario();
 }
 function elegirTurnoInicio(t) {
+ try { const iv = document.getElementById('intro-video'); if (iv && iv.preload !== 'auto') { iv.preload = 'auto'; iv.load(); } } catch (e) {}
  turnoMarcado = turnoActivo = turnoCred = t;
  try { sessionStorage.setItem('sica_turno', t); localStorage.setItem('sica_turno', t); } catch (e) {}
  // Se limpia lo que hubiera quedado seleccionado del otro turno
@@ -2186,7 +2187,23 @@ function elegirTurnoInicio(t) {
 }
 function entrarBienvenida() {
  if (!turnoMarcado) { $('#aviso-elige-turno').removeClass('d-none'); return; }
- mostrarSeccion('vista-login');
+ const caja = document.getElementById('intro-murcielago'), vid = document.getElementById('intro-video');
+ if (!caja || !vid || !caja.classList.contains('d-none')) { if (!caja || !vid) mostrarSeccion('vista-login'); return; }
+ if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) { mostrarSeccion('vista-login'); return; }
+ let fin = false, seguro = null;
+ const terminar = () => {
+  if (fin) return; fin = true; clearTimeout(seguro);
+  vid.onended = vid.onerror = caja.onclick = null;
+  try { vid.pause(); } catch (e) {}
+  caja.classList.add('d-none');
+  mostrarSeccion('vista-login');   // ahora sí: elegir rol y llenar los demás campos
+ };
+ caja.classList.remove('d-none');
+ vid.onended = terminar; vid.onerror = terminar; caja.onclick = terminar;   // si el video falla o se toca la pantalla, se continúa
+ seguro = setTimeout(terminar, 9000);   // red de seguridad: nunca se queda atorado en el video
+ try { vid.currentTime = 0; } catch (e) {}
+ const p = vid.play();
+ if (p && p.catch) p.catch(() => { vid.muted = true; const q = vid.play(); if (q && q.catch) q.catch(terminar); });   // si el navegador no permite sonido, va sin sonido
 }
 /* ¿El orientador(a) atiende el turno elegido? Si todavía no tiene ningún grupo, aparece en los dos turnos. */
 function orientadorDelTurno(o) {
@@ -5579,5 +5596,15 @@ $(function () {
  document.addEventListener('visibilitychange', () => { if (!document.hidden && rolActivo) cargarDesdeServidor(); });
 });
 </script>
+<!-- Video de bienvenida (murciélago): se ve al pulsar BIENVENIDO y, al terminar, aparece el inicio de sesión -->
+<style>
+#intro-murcielago{position:fixed;inset:0;z-index:3000;background:#000;display:flex;align-items:center;justify-content:center;cursor:pointer}
+#intro-murcielago video{width:100%;height:100%;object-fit:contain}
+#intro-murcielago .intro-saltar{position:absolute;right:1rem;bottom:calc(1rem + env(safe-area-inset-bottom,0px));color:#fff;opacity:.7;font-size:.85rem;background:rgba(0,0,0,.4);padding:.25rem .75rem;border-radius:2rem}
+</style>
+<div id="intro-murcielago" class="d-none" aria-hidden="true">
+ <video id="intro-video" src="{{ asset('img/murcielago_epo6_.mp4') }}" preload="none" playsinline></video>
+ <span class="intro-saltar">Toca para saltar</span>
+</div>
 </body>
 </html>
