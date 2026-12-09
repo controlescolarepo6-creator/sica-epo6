@@ -895,6 +895,10 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2 cab-centrable">
  <h6 class="fw-bold m-0" style="color:#800020">Gráficas Comparativas y Estadísticas</h6>
  <div class="d-flex align-items-center gap-2 flex-wrap grupo-botones">
+ <select id="sel-turno-stats" class="form-select form-select-sm d-none" style="width:auto" aria-label="Turno de las gráficas" onchange="cambiarTurnoStats(this.value)">
+ <option value="Matutino">Turno Matutino</option>
+ <option value="Vespertino">Turno Vespertino</option>
+ </select>
  <select id="sel-periodo-stats" class="form-select form-select-sm" style="width:auto" onchange="renderStats()">
  <option value="hoy" selected>Hoy</option>
  <option value="semana">Semana</option>
@@ -2137,7 +2141,9 @@ function pintarSelectorTurnoSecretario() {
  $('.btn-turno-secretario').each(function () { const on = this.dataset.turno === turnoActivo; $(this).toggleClass('btn-vinotinto', on).toggleClass('btn-outline-dark', !on).attr('aria-pressed', on); });
 }
 function cambiarTurnoSecretario(t) {
- if (rolActivo !== 'control' || turnoSesion || (t !== 'Matutino' && t !== 'Vespertino') || t === turnoActivo) return;
+ const dirSub = rolActivo === 'director' || rolActivo === 'subdirector';   // ellos también cambian de turno para ver las gráficas de los dos
+ if (!dirSub && (rolActivo !== 'control' || turnoSesion)) return;
+ if ((t !== 'Matutino' && t !== 'Vespertino') || t === turnoActivo) return;
  turnoMarcado = turnoActivo = turnoCred = t;
  try { sessionStorage.setItem('sica_turno', t); localStorage.setItem('sica_turno', t); } catch (e) {}
  // Se limpia lo que hubiera quedado seleccionado del otro turno y se vuelve a dibujar todo con los datos del turno elegido
@@ -2422,7 +2428,8 @@ function aplicarPermisos(rol) {
  $('#aviso-camara-bloqueada').toggleClass('d-none', ok);
  bloquearEdicionCredencial();
  const esSecretario = rol === 'control' && !turnoSesion;   // contraseñas y permisos: solo el Secretario Escolar (el Encargado de turno no los ve)
- $('.btn-descarga-stats, #p-se-descargara').toggleClass('d-none', rol !== 'control');   // Director y Subdirector ven las gráficas, no las descargan
+ $('.btn-descarga-stats, #p-se-descargara').toggleClass('d-none', !(rol === 'control' || rol === 'director' || rol === 'subdirector'));   // Director y Subdirector ven los botones, pero bloqueados hasta que Control Escolar los autorice (Permisos y Roles)
+ $('#sel-turno-stats').toggleClass('d-none', !(rol === 'director' || rol === 'subdirector'));   // Director y Subdirector ven las gráficas de ambos turnos
  $('#bloque-permisos-roles').toggleClass('d-none', !esSecretario);
  $('#bloque-claves').toggleClass('d-none', rol !== 'control');   // Encargado: solo Director, Subdirector y orientadores de su turno (el servidor filtra y valida)
  if (rol === 'control') cargarClaves(true);
@@ -3722,7 +3729,7 @@ function configurarPanelOrientador() {
  if (c) renderGruposCargados();
  $('#bloque-horario-control').toggleClass('d-none', !c);
  $('#bloque-visualizar-grupo').toggleClass('d-none', o);
- $('#bloque-comparativas').toggleClass('d-none', c);   // Orientador, Director y Subdirector: gráficas en porcentaje, solo para ver
+ $('#bloque-comparativas').toggleClass('d-none', !o);   // solo el Orientador ve aquí las gráficas de SUS grupos; Director y Subdirector las ven en la pestaña Control Escolar (ambos turnos)
  $('#bloque-mi-grupo-orientador').toggleClass('d-none', !o);
  if (c) { renderListaOrientadores();}
  if (o) configurarMiGrupoOrientador();
@@ -4113,7 +4120,15 @@ function statsPorGrupo(grado, periodo) {
  });
  return res;
 }
+/* Director y Subdirector: cambian entre las gráficas del turno Matutino y del Vespertino sin volver a la pantalla de inicio */
+function cambiarTurnoStats(t) {
+ if (t !== 'Matutino' && t !== 'Vespertino') return;
+ cambiarTurnoSecretario(t);
+ pintarTurnoElegido();
+ renderStats();
+}
 function renderStats() {
+ $('#sel-turno-stats').val(turnoActivo);
  const periodo = $('#sel-periodo-stats').val() || 'hoy';
  $('#subtitulo-periodo-stats').text('Estadísticas de asistencia - Turno ' + turnoActivo + ' - ' + tituloPeriodo(periodo, refStats()));
  const s = statsGrados(periodo), sum = k => s.reduce((t, x) => t + x[k], 0), tot = sum('Alumnos'), base = sum('Base');
@@ -4267,7 +4282,7 @@ async function descargarExcelConGraficas(nombre, titulo, filas, imagenes) {
  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
 }
 async function descargarGraficas(formato) {
- if (rolActivo !== 'control') return;   // solo Control Escolar descarga las gráficas; los demás roles solo las ven
+ if (!['control', 'director', 'subdirector'].includes(rolActivo)) return;   // Control Escolar descarga siempre; Director y Subdirector solo si Control Escolar les dio autorización (permisoPermite)
  if (!permisoPermite()) return;
  try {
  if (gradoSeleccionado) { if (formato === 'PDF') descargarComparativaGradoPDF(gradoSeleccionado); else await descargarComparativaGradoExcel(gradoSeleccionado); return; }
