@@ -64,6 +64,10 @@ Route::middleware('auth')->group(function () {
         ->middleware(['sica:control', 'pulso:p'])
         ->name('sica.plantilla');
 
+    Route::get('/api/sica/plantilla-oficial/lista', [ControlEscolarController::class, 'listaPlantillasSubidas'])
+        ->middleware('sica:control')
+        ->name('sica.plantilla.lista');
+
     Route::delete('/api/sica/plantilla-oficial/{turno}/{lado}', [ControlEscolarController::class, 'borrarPlantillaOficial'])
         ->middleware(['sica:control', 'pulso:p'])
         ->name('sica.plantilla.borrar');

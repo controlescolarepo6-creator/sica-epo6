@@ -147,6 +147,12 @@ class ControlEscolarController extends Controller
                 ['clave'],
                 ['valor', 'updated_at']
             );
+            // Nombre del archivo subido: así aparece en la lista de plantillas
+            DB::table('ajustes')->upsert(
+                [['clave' => self::claveNombrePlantilla($turno, $lado), 'valor' => json_encode(['nombre' => $nombre], JSON_UNESCAPED_UNICODE), 'created_at' => $ahora, 'updated_at' => $ahora]],
+                ['clave'],
+                ['valor', 'updated_at']
+            );
         }
         // Las plantillas anteriores eran imágenes (.png): ya no se usan
         Ajuste::whereIn('clave', array_map(fn ($t) => self::clavePlantillaImagenVieja($t, $lado), $turnos))->delete();
@@ -191,9 +197,44 @@ class ControlEscolarController extends Controller
     {
         abort_unless(in_array($turno, ['Matutino', 'Vespertino'], true) && in_array($lado, ['frente', 'reverso'], true), 404);
         abort_unless(in_array(request()->user()?->turnoLimitado(), [null, $turno], true), 403, 'Tu cuenta solo puede cambiar las plantillas de su turno.');
-        Ajuste::whereIn('clave', [self::clavePlantilla($turno, $lado), self::clavePlantillaImagenVieja($turno, $lado)])->delete();
+
+        // Sin el Word original no habría a qué volver: no se deja al sistema sin plantilla
+        if (!is_file(public_path('plantillas/' . self::PLANTILLAS_ORIGINALES[$turno][$lado]))) {
+            return response()->json(['ok' => false, 'mensaje' => 'No se puede eliminar: la plantilla original ya no existe y el sistema se quedaría sin plantilla. Sube otra y después elimina esta.'], 422);
+        }
+
+        Ajuste::whereIn('clave', [self::clavePlantilla($turno, $lado), self::clavePlantillaImagenVieja($turno, $lado), self::claveNombrePlantilla($turno, $lado)])->delete();
 
         return response()->json(['ok' => true]);
+    }
+
+    /** Plantillas que se subieron (nombre del archivo y fecha) de los turnos que la cuenta puede ver; sin traer los archivos */
+    public function listaPlantillasSubidas(): JsonResponse
+    {
+        $limite = request()->user()?->turnoLimitado();
+        $lista  = [];
+
+        foreach (['Matutino', 'Vespertino'] as $t) {
+            if ($limite !== null && $limite !== $t) {
+                continue;
+            }
+            foreach (['frente', 'reverso'] as $l) {
+                $meta = Ajuste::select('clave', 'updated_at')->find(self::clavePlantilla($t, $l));
+                if (!$meta) {
+                    continue;
+                }
+                $info = json_decode((string) Ajuste::find(self::claveNombrePlantilla($t, $l))?->valor, true);
+                $lista[] = [
+                    'turno'       => $t,
+                    'lado'        => $l,
+                    'nombre'      => is_array($info) ? ($info['nombre'] ?? null) : null,
+                    'fecha'       => $meta->updated_at?->toIso8601String(),
+                    'hayOriginal' => is_file(public_path('plantillas/' . self::PLANTILLAS_ORIGINALES[$t][$l])),
+                ];
+            }
+        }
+
+        return response()->json(['ok' => true, 'plantillas' => $lista]);
     }
 
     /** Archivos de Word originales que vienen en public/plantillas (el reverso es el mismo para los dos turnos) */
@@ -254,6 +295,11 @@ class ControlEscolarController extends Controller
     private static function clavePlantilla(string $turno, string $lado): string
     {
         return 'plantilla_docx_' . strtolower($turno) . '_' . $lado;
+    }
+
+    private static function claveNombrePlantilla(string $turno, string $lado): string
+    {
+        return 'plantilla_docx_nombre_' . strtolower($turno) . '_' . $lado;
     }
 
     /** Nombre con el que se guardaban las plantillas en imagen (ya eliminadas) */

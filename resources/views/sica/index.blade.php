@@ -4464,6 +4464,7 @@ function precalentarPlantillas() {
 }
 function cargarPlantillasDefault(revalidar) {
  revisarOriginales();
+ cargarListaPlantillas();
  const hecho = (turno, lado, modelo, error, origen) => {
   plantillasDefault[turno][lado] = modelo;
   if (modelo && origen) origenPlantilla[turno + '-' + lado] = origen; else delete origenPlantilla[turno + '-' + lado];
@@ -4567,12 +4568,26 @@ function revisarOriginales() {
    .catch(() => {})                         // sin internet: no se sabe, se deja como estaba
  )).then(actualizarBotonesPlantilla);
 }
+/* Plantillas que se subieron al servidor (nombre del archivo y fecha): salen en la lista junto a las originales */
+let subidasPlantilla = {};   // 'Turno-lado' -> {nombre, fecha, hayOriginal}
+function cargarListaPlantillas() {
+ if (rolActivo !== 'control') return Promise.resolve();
+ return fetch('/api/sica/plantilla-oficial/lista', {headers: {'Accept': 'application/json'}})
+  .then(r => r.ok ? r.json() : null)
+  .then(d => {
+   if (!d || !d.plantillas) return;
+   subidasPlantilla = {};
+   d.plantillas.forEach(p => { subidasPlantilla[p.turno + '-' + p.lado] = p; });
+   actualizarBotonesPlantilla();
+  }).catch(() => {});   // sin conexión: se deja la lista como estaba
+}
+const fechaCorta = iso => { try { return new Date(iso).toLocaleString('es-MX', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'}); } catch (e) { return ''; } };
 /* Lados (frente / reverso) del turno cuya plantilla anterior se puede eliminar: ya hay una nueva en uso y el Word anterior todavía existe */
 const ladosAnteriores = t => ['frente', 'reverso'].filter(l => origenPlantilla[t + '-' + l] === 'servidor' && existeOriginal[ARCHIVOS_PLANTILLA[t][l]] !== false);
 function actualizarBotonesPlantilla() {
  const t = turnoCred || 'Matutino', lados = ['frente', 'reverso'];
  const hayOriginal = lados.some(l => existeOriginal[ARCHIVOS_PLANTILLA[t][l]] !== false);
- const anteriores = ladosAnteriores(t), hayAnterior = anteriores.length > 0;
+ const anteriores = ladosAnteriores(t), subidas = lados.filter(l => subidasPlantilla[t + '-' + l]), hayAnterior = anteriores.length > 0 || subidas.length > 0;
  $('#btn-restaurar-plantilla').prop('disabled', !hayOriginal)
   .attr('title', hayOriginal ? '' : 'La plantilla original ya fue eliminada, no se puede restaurar.');
  // Lista de plantillas anteriores: se conserva lo que estaba seleccionado si sigue disponible
@@ -4580,11 +4595,13 @@ function actualizarBotonesPlantilla() {
  const op = (v, txt) => '<option value="' + v + '">' + esc(txt) + '</option>';
  sel.html(
   op('', hayAnterior ? 'Selecciona la plantilla anterior…' : 'No hay plantilla anterior para eliminar') +
-  anteriores.map(l => op(l, (l === 'frente' ? 'Frente' : 'Reverso') + ' (' + ARCHIVOS_PLANTILLA[t][l] + ')')).join('') +
+  subidas.map(l => { const p = subidasPlantilla[t + '-' + l];
+   return op('subida-' + l, (l === 'frente' ? 'Frente' : 'Reverso') + ' subido: ' + (p.nombre || 'archivo sin nombre') + (p.fecha ? ' (' + fechaCorta(p.fecha) + ')' : '') + ' · en uso'); }).join('') +
+  anteriores.map(l => op(l, (l === 'frente' ? 'Frente' : 'Reverso') + ' original (' + ARCHIVOS_PLANTILLA[t][l] + ')')).join('') +
   (anteriores.length > 1 ? op('todas', 'Frente y reverso') : '')
  ).val(sel.find('option[value="' + previa + '"]').length ? previa : '');
  sel.add('#btn-eliminar-anterior').prop('disabled', !hayAnterior)
-  .attr('title', hayAnterior ? 'Borra para siempre el archivo anterior de este turno.' : 'Disponible cuando ya subiste una plantilla nueva y la anterior todavía existe.');
+  .attr('title', hayAnterior ? 'Elige un archivo de la lista y pulsa Eliminar.' : 'Aparecen aquí las plantillas que subas y los Word originales mientras existan.');
 }
 /* ============ PLANTILLA OFICIAL EDITABLE (solo Control Escolar) ============
  Sube un Word (.docx) o un PDF nuevo para el turno elegido: se lee aquí mismo (vista previa y PDF al instante)
@@ -4646,6 +4663,7 @@ function subirPlantillaOficial(lado) {
    _ignorarPlantillasHasta = Date.now() + 2500;   // el aviso de cambio de esta misma subida no hace falta: ya se ve en este equipo
    turnos.forEach(t => { origenPlantilla[t + '-' + lado] = 'servidor'; });
    actualizarBotonesPlantilla();
+   cargarListaPlantillas();   // la lista de abajo muestra el archivo recién subido
    alert('¡Listo! La plantilla ' + turnos.join(' y ') + ' (' + lado + ') ya se actualizó. Las credenciales de ' + (turnos.length > 1 ? 'los dos turnos' : 'ese turno') + ' se hacen con este diseño.');
    caja.removeClass('text-muted text-danger').addClass('text-success')
     .text('¡Listo! La plantilla ' + turnos.join(' y ') + ' (' + lado + ') ya se actualizó. Las credenciales de ' + (turnos.length > 1 ? 'los dos turnos' : 'ese turno') + ' se hacen con este diseño.');
@@ -4676,8 +4694,30 @@ function restaurarPlantillaOficial() {
 }
 /* Elimina PARA SIEMPRE la plantilla anterior (el Word original del servidor) del turno elegido.
    Solo se puede cuando ya hay una plantilla nueva en uso; la nueva no se toca. */
+function eliminarPlantillaSubida(lado) {
+ const t = turnoSesion || turnoCred || 'Matutino', caja = $('#resumen-plantilla-oficial'), p = subidasPlantilla[t + '-' + lado];
+ if (!p) { alert('Esa plantilla ya no está en el servidor.'); cargarListaPlantillas(); return; }
+ if (p.hayOriginal === false) { alert('No se puede eliminar: la plantilla original ya no existe y el sistema se quedaría sin plantilla. Sube otra y después elimina esta.'); return; }
+ if (!confirm('¿Eliminar la plantilla subida (' + lado + ', turno ' + t + '): ' + (p.nombre || 'archivo sin nombre') + '?\n\nSe volverá a usar la plantilla original del turno.')) return;
+ const cab = {'Accept':'application/json','X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') || ''};
+ caja.removeClass('text-success text-danger').addClass('text-muted').text('Eliminando la plantilla subida…');
+ _ignorarPlantillasHasta = Date.now() + 2500;
+ fetch('/api/sica/plantilla-oficial/' + t + '/' + lado, {method: 'DELETE', headers: cab})
+  .then(r => r.json().catch(() => ({})).then(d => ({ok: r.ok && d.ok === true, mensaje: d.mensaje || d.message || ('error ' + r.status)})))
+  .catch(() => ({ok: false, mensaje: 'No hubo conexión con el servidor.'}))
+  .then(res => {
+   if (!res.ok) { caja.removeClass('text-muted text-success').addClass('text-danger').text(res.mensaje); alert(res.mensaje); return; }
+   delete subidasPlantilla[t + '-' + lado];
+   plantillasDefault[t][lado] = null; delete origenPlantilla[t + '-' + lado];
+   cargarPlantillasDefault(true);
+   actualizarBotonesPlantilla();
+   const txt = 'Se eliminó la plantilla subida (' + lado + ', turno ' + t + '). Ahora se usa la original.';
+   caja.removeClass('text-muted text-danger').addClass('text-success').text(txt); alert(txt);
+  });
+}
 function eliminarPlantillaAnterior() {
  if (rolActivo !== 'control') { alert('Solo el Encargado de Control Escolar puede eliminar la plantilla anterior.'); return; }
+ { const el = $('#sel-plantilla-anterior').val(); if (el === 'subida-frente' || el === 'subida-reverso') { eliminarPlantillaSubida(el.slice(7)); return; } }
  const t = turnoCred || 'Matutino', caja = $('#resumen-plantilla-oficial');
  const disponibles = ladosAnteriores(t), elegida = $('#sel-plantilla-anterior').val();
  const lados = elegida === 'todas' ? disponibles : disponibles.filter(l => l === elegida);
