@@ -34,7 +34,12 @@ class ControlEscolarController extends Controller
         $this->turnoLimite = $request->user()?->turnoLimitado();   // Encargado: solo su turno
 
         // Cualquier cambio actualiza la marca de versión: los demás equipos ven el cambio en su próxima consulta
-        $respuesta = $this->ejecutarAccion($validado, $esControl);
+        try {
+            $respuesta = $this->ejecutarAccion($validado, $esControl);
+        } catch (\Throwable $e) {
+            report($e);
+            return response()->json(['ok' => false, 'mensaje' => 'Error del servidor al guardar (' . class_basename($e) . '). Revisa storage/logs/laravel.log.'], 500);
+        }
         $this->olvidarMarcas();
 
         return $respuesta;
@@ -52,7 +57,7 @@ class ControlEscolarController extends Controller
             'eliminar_alumno'      => $this->eliminarAlumno($validado['datos']),
             'eliminar_lista_grupo' => $this->eliminarListaGrupo($validado['datos']),
             'eliminar_listas_grupos' => $this->eliminarListasGrupos($validado['datos']),
-            'guardar_orientadores' => $this->guardarSoloOrientadores($validado['datos']),
+            'guardar_orientadores' => $this->guardarSoloOrientadores($this->turnoLimite !== null ? $this->limitarEstado($validado['datos'], $this->turnoLimite) : $validado['datos']),
             'eliminar_orientador'  => $this->eliminarOrientador($validado['datos']),
             default                => response()->json(['ok' => false, 'mensaje' => 'Acción no reconocida'], 400),
         };
@@ -1353,6 +1358,10 @@ class ControlEscolarController extends Controller
     private function datosDeClave(string $clave): array
     {
         $p = explode('-', $clave);
+        if (count($p) === 1) {
+            $p = ['Matutino', '0', '0'];   // clave rara: no rompe el guardado completo
+        }
+        $p = array_slice($p, -3);
 
         if (count($p) === 2) {
             $turno = 'Matutino';

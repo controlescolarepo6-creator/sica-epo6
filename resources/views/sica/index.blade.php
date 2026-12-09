@@ -1149,29 +1149,39 @@ Object.keys(db.horarios).forEach(k => {
  */
 /* Mientras se guardan orientadores y horarios (o justo después), una consulta de actualización más vieja no debe sobrescribirlos */
 let _oriGuardando = 0, _oriUltimoCambio = 0;
+let _errorGuardadoOri = '';
 let _cadenaOri = Promise.resolve();   // los guardados salen de uno en uno y en orden: el aviso de "guardado" nunca llega antes que el servidor
 function guardarOrientadoresServidor() {
  localStorage.setItem(LS, JSON.stringify(db));
  _oriGuardando++; _oriUltimoCambio = Date.now();
  const caja = $('#estado-sync-orientadores');
  caja.removeClass('text-danger text-success').addClass('text-muted').text('Guardando en el servidor…');
- const envio = _cadenaOri.then(() => fetchT('/api/sica/sync', {
+ const enviar = () => fetchT('/api/sica/sync', {
   method: 'POST',
   headers: {'Content-Type':'application/json', 'Accept':'application/json', 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') || ''},
   body: JSON.stringify({accion: 'guardar_orientadores', datos: {orientadores: db.orientadores, horarios: db.horarios}})   // se arma al momento de enviar: siempre va lo último
- }, 30000)).then(r => {
+ }, 20000);
+ // Si no hubo respuesta (red o servidor ocupado), se reintenta una vez: guardar es seguro de repetir
+ const envio = _cadenaOri.then(() => enviar().catch(() => new Promise(ok => setTimeout(ok, 1500)).then(enviar))).then(r => {
   if (r.status === 419) return refrescarCsrf().then(() => Promise.reject('csrf'));
   if (r.status === 401) { sesionExpirada(); return Promise.reject('sesion'); }
-  if (!r.ok) return Promise.reject('error');
-  // Solo cuenta como guardado si el servidor lo confirma ({ok:true}); recién entonces se muestra el aviso de éxito
+  // El servidor explica el motivo (permiso, validación, error): se muestra tal cual en vez de culpar siempre a la conexión
+  if (!r.ok) return r.json().catch(() => ({})).then(j => Promise.reject({http: r.status, msg: j && (j.mensaje || j.message)}));
+  // Solo cuenta como guardado si el servidor lo confirma ({ok:true})
   return r.json().catch(() => ({ok: true})).then(j => {
-   if (j && j.ok === false) return Promise.reject('error');
+   if (j && j.ok === false) return Promise.reject({http: 200, msg: j.mensaje || j.message});
+   _errorGuardadoOri = '';
    caja.removeClass('text-muted text-danger').addClass('text-success').text('');   // guardado correcto: el aviso se oculta (los errores sí se siguen mostrando)
    return true;
   });
  }).catch(e => {
-  if (e !== 'sesion') alert('No se pudo guardar en el servidor (' + (e === 'csrf' ? 'la sesión se renovó, inténtalo otra vez' : 'revisa tu conexión') + '). Los cambios siguen en este equipo; vuelve a intentarlo.');
-  if (e !== 'sesion') caja.removeClass('text-muted text-success').addClass('text-danger').text('⚠ No se pudo guardar en el servidor (' + (e === 'csrf' ? 'la sesión se renovó, inténtalo otra vez' : 'revisa tu conexión') + '). Los cambios siguen en este equipo; vuelve a intentarlo.');
+  if (e === 'sesion') return false;
+  _errorGuardadoOri = e === 'csrf' ? 'la sesión se renovó, inténtalo otra vez'
+   : (e && e.http) ? (e.msg || 'el servidor respondió con error ' + e.http)
+   : 'sin conexión con el servidor o tardó demasiado';
+  const texto = 'No se pudo guardar en el servidor: ' + _errorGuardadoOri + '. Los cambios siguen en este equipo; vuelve a intentarlo.';
+  caja.removeClass('text-muted text-success').addClass('text-danger').text('⚠ ' + texto);
+  if (!caja.is(':visible')) alert(texto);   // el cuadro emergente solo si el aviso en pantalla no se ve
   return false;
  }).finally(() => { _oriGuardando--; _oriUltimoCambio = Date.now(); });
  _cadenaOri = envio.then(() => {}, () => {});
@@ -2039,7 +2049,7 @@ function horarioCambiado(input, ya) {
    if (ok) {
     ponerEstadoHor(x.it, x.k, 'text-success', 'Horario guardado: ' + c.grado + '° grado, grupo ' + c.grupo + ' (' + c.turno + ').\nTolerancia de entrada ' + x.v.te + ' min y de salida ' + x.v.ts + ' min.', x.av);
     $('#resumen-horario-grupo').text('✔ Horario guardado: ' + c.grado + '° grado, grupo ' + c.grupo + ' (' + c.turno + ') de ' + h12(x.v.e) + ' a ' + h12(x.v.s) + ' · tolerancia de entrada ' + x.v.te + ' min, de salida ' + x.v.ts + ' min.');
-   } else ponerEstadoHor(x.it, x.k, 'text-danger', 'No se pudo guardar en el servidor. El cambio ya funciona en este equipo; revisa tu conexión y pulsa «Guardar ahora».', true);
+   } else ponerEstadoHor(x.it, x.k, 'text-danger', 'No se pudo guardar en el servidor' + (_errorGuardadoOri ? ': ' + _errorGuardadoOri : '') + '. El cambio ya funciona en este equipo; pulsa «Guardar ahora» para reintentar.', true);
   }));
   renderTablaPronto();
  }, ya ? 0 : 600);
