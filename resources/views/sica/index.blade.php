@@ -139,12 +139,9 @@ html{-webkit-text-size-adjust:100%}
 body{padding-bottom:env(safe-area-inset-bottom)}
 body{overflow-x:hidden}
 /* ===== MODO TELÉFONO (orientador): solo escanear ===== */
-/* Lector Fijo (cuenta de la entrada): solo la cámara en modo automático; sin pestañas, sin botones de Entrada/Salida ni registros */
+/* Lector Fijo (cuenta de la entrada): solo el panel del Lector Fijo (modo Automático/Entrada/Salida y cámara); sin pestañas ni tabla de registros */
 body.modo-lector-fijo #selector-pestanas-superior,
 body.modo-lector-fijo #btn-regresar-panel,
-body.modo-lector-fijo #panel-lector .grupo-modo-lector,
-body.modo-lector-fijo #panel-lector #txt-modo-lector,
-body.modo-lector-fijo #panel-lector #btn-apagar-cam-fija,
 body.modo-lector-fijo #lector-registros-control{display:none !important}
 body.modo-lector-fijo .camera-box-ref{max-width:min(100%,560px);margin-left:auto;margin-right:auto}
 body.modo-lector-fijo #res-cam-fija{font-size:1.25rem;min-height:48px}
@@ -2305,7 +2302,7 @@ function mostrarSeccion(id) {
  $('#badge-rol-activo').text('Rol: ' + nombreRolMostrado(rol) + (orientadorActivo ? ' — ' + orientadorActivo.nombre : ''));
  document.title = nombreRolMostrado(rol) + ' | SICA-EPO6';   // con varios roles abiertos, cada pestaña dice cuál es
  indicePanelActual = 0;
- // Lector Fijo: solo la cámara en modo automático (entrada o salida según el horario). Sin pestañas ni registros.
+ // Lector Fijo: solo el panel del Lector Fijo (igual que en los demás roles: modo Automático/Entrada/Salida y botones de cámara). Sin pestañas ni registros.
  document.body.classList.toggle('modo-lector-fijo', rol === 'lector');
  if (rol === 'lector') {
  modoEscaneo = 'Auto'; setModoEscaneo('Auto');   // siempre Automático
@@ -2332,8 +2329,6 @@ function mostrarSeccion(id) {
  aplicarPermisos(rol);
  // En teléfono, la cámara (trasera) se enciende sola
  if (ES_MOVIL && rol === 'orientador') setTimeout(activarCamaraOrientador, 400);
- // En el Lector Fijo la cámara se enciende sola (el navegador pide permiso la primera vez)
- if (rol === 'lector') setTimeout(activarCamaraFija, 500);
  }
 }
 /*
