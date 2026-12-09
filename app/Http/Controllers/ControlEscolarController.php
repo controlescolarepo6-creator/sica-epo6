@@ -1262,6 +1262,10 @@ class ControlEscolarController extends Controller
      */
     private function eliminarOrientador(array $d): JsonResponse
     {
+        // Un orientador puede dar clases en los dos turnos: borrarlo del sistema solo lo hace el Secretario Escolar
+        if ($this->turnoLimite !== null) {
+            return response()->json(['ok' => false, 'mensaje' => 'Solo el Secretario Escolar puede eliminar orientadores. Tú puedes cambiar sus grupos del turno ' . strtolower($this->turnoLimite) . '.'], 403);
+        }
         $nombre = trim((string) ($d['nombre'] ?? ''));
         $orientador = null;
 
@@ -1306,6 +1310,10 @@ class ControlEscolarController extends Controller
     /** Guarda solo orientadores y grupos (rápido): así aparecen en la pantalla de inicio aunque lo demás falle o tarde */
     private function guardarSoloOrientadores(array $db): JsonResponse
     {
+        // Encargado de un turno: puede asignar y editar orientadores, pero solo los grupos y horarios de SU turno (lo de otro turno se ignora)
+        if ($this->turnoLimite !== null) {
+            $db['horarios'] = (array) $this->limitarEstado(['horarios' => $db['horarios'] ?? []], $this->turnoLimite)['horarios'];
+        }
         DB::transaction(function () use ($db) {
             $mapa = $this->guardarOrientadores($db['orientadores'] ?? []);
             $this->guardarHorarios($db['horarios'] ?? [], $mapa);
