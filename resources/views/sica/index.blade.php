@@ -2210,7 +2210,7 @@ function entrarBienvenida() {
   mostrarSeccion('vista-login');   // ahora sí: elegir rol y llenar los demás campos
  };
  caja.classList.remove('d-none');
- vid.onended = () => setTimeout(terminar, 800); vid.onerror = terminar; caja.onclick = terminar;   // al acabar, el hashtag se queda un momento a la vista;   // si el video falla o se toca la pantalla, se continúa
+ vid.onended = () => setTimeout(terminar, 300); vid.onerror = terminar; caja.onclick = terminar;   // al acabar, una breve pausa y sigue el inicio de sesión;   // si el video falla o se toca la pantalla, se continúa
  seguro = setTimeout(terminar, 9000);   // red de seguridad: nunca se queda atorado en el video
  try { vid.currentTime = 0; } catch (e) {}
  const p = vid.play();
