@@ -2210,7 +2210,7 @@ function entrarBienvenida() {
   mostrarSeccion('vista-login');   // ahora sí: elegir rol y llenar los demás campos
  };
  caja.classList.remove('d-none');
- vid.onended = terminar; vid.onerror = terminar; caja.onclick = terminar;   // si el video falla o se toca la pantalla, se continúa
+ vid.onended = () => setTimeout(terminar, 800); vid.onerror = terminar; caja.onclick = terminar;   // al acabar, el hashtag se queda un momento a la vista;   // si el video falla o se toca la pantalla, se continúa
  seguro = setTimeout(terminar, 9000);   // red de seguridad: nunca se queda atorado en el video
  try { vid.currentTime = 0; } catch (e) {}
  const p = vid.play();
@@ -2478,6 +2478,7 @@ function aplicarPermisos(rol) {
  $('#bloque-claves').toggleClass('d-none', rol !== 'control');   // Encargado: solo Director, Subdirector y orientadores de su turno (el servidor filtra y valida)
  if (rol === 'control') cargarClaves(true);
  $('#bloque-plantilla-oficial').toggleClass('d-none', rol !== 'control'); // solo Control Escolar ve el bloque
+ $('#plantilla-ambos-turnos').closest('.form-check').toggleClass('d-none', !!turnoSesion);   // "los dos turnos" solo lo usa el Secretario Escolar
  configurarPanelOrientador();
 }
 function guardarPermisoRol() {
@@ -4590,7 +4591,7 @@ function actualizarBotonesPlantilla() {
  y se guarda en el servidor (ControlEscolarController@plantillaOficial) para todos los equipos. */
 function subirPlantillaOficial(lado) {
  if (rolActivo !== 'control') { alert('Solo el Encargado de Control Escolar puede cambiar la plantilla oficial.'); return; }
- const turno = turnoCred || 'Matutino';
+ const turno = turnoSesion || turnoCred || 'Matutino';
  const f = $('#input-plantilla-oficial-' + lado)[0].files[0];
  if (!f) { alert('Primero elige tu archivo (Word o PDF) y luego pulsa "Actualizar".'); return; }
  const esPDF = /\.pdf$/i.test(f.name), esDocx = /\.docx$/i.test(f.name);
@@ -4617,7 +4618,7 @@ function subirPlantillaOficial(lado) {
    const falta = problemasFrente(m);
    if (falta.length && !confirm('En este archivo no encontré ' + falta.join(', ') + '. Sin eso, los datos del alumno no quedarían bien en la credencial.\n\n¿Subirlo de todos modos?')) { caja.text(''); return; }
   }
-  const turnos = (lado === 'reverso' && $('#plantilla-ambos-turnos').is(':checked')) ? ['Matutino', 'Vespertino'] : [turno];
+  const turnos = (lado === 'reverso' && !turnoSesion && $('#plantilla-ambos-turnos').is(':checked')) ? ['Matutino', 'Vespertino'] : [turno];   // con turnoSesion (Encargado de un turno) solo se sube a su turno
   turnos.forEach(t => { plantillasDefault[t][lado] = m; delete errorPlantilla[t + '-' + lado]; });   // se usa de inmediato
   refrescarPreviewPlantillaOficial();
   if (idEditando) actualizarVistaPreviaCredencial();
