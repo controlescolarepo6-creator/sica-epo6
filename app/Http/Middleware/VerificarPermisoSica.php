@@ -21,6 +21,7 @@ class VerificarPermisoSica
     /** Permiso que tiene cada rol mientras Control Escolar no lo cambie. */
     private const PERMISO_DEFAULT = [
         'orientador'  => 'editar',
+        'lector'      => 'editar',
         'director'    => 'ver',
         'subdirector' => 'ver',
     ];
@@ -72,9 +73,9 @@ class VerificarPermisoSica
             return $this->denegar('Acción no permitida.');
         }
 
-        // El orientador siempre puede escanear y descargar listas (ya no se configura en Permisos y Roles):
+        // El orientador y el Lector Fijo siempre pueden escanear y descargar listas (ya no se configura en Permisos y Roles):
         // así un permiso 'ver' antiguo guardado en la base de datos no le impide registrar.
-        $tipo = $usuario->rol === 'orientador'
+        $tipo = in_array($usuario->rol, ['orientador', 'lector'], true)
             ? 'editar'
             : (Permiso::where('rol', $usuario->rol)->value('tipo') ?? (self::PERMISO_DEFAULT[$usuario->rol] ?? 'ver'));
 

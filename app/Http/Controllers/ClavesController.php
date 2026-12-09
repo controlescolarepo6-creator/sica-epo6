@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Orientador;
 use App\Models\User;
+use Database\Seeders\UsuarioSeeder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -14,7 +15,7 @@ use Illuminate\Validation\Rule;
 
 /**
  * Contraseñas administradas por Control Escolar (todas las rutas pasan por la revisión sica:control).
- * - contraseña de cada rol (director, subdirector, orientador general y la propia de Control Escolar)
+ * - contraseña de cada rol (director, subdirector, orientador general, Lector Fijo, los dos Encargados de turno y la propia del Secretario Escolar)
  * - contraseña personal de cada orientador (si no tiene, entra con la general del rol Orientador)
  * Control Escolar es quien genera y entrega las contraseñas; una cuenta bloqueada por "olvidé mi contraseña"
  * se desbloquea al generarle una nueva (o al desbloquearla sin cambiarla).
@@ -22,11 +23,11 @@ use Illuminate\Validation\Rule;
  */
 class ClavesController extends Controller
 {
-    private const ROLES = ['control', 'director', 'subdirector', 'orientador'];
+    private const ROLES = ['control', 'director', 'subdirector', 'orientador', 'lector'];
 
     public const MENSAJES = [
         'rol.required'       => 'Elige el rol al que le vas a cambiar la contraseña.',
-        'rol.in'             => 'Ese rol no es válido. Elige Control Escolar, Director, Subdirector u Orientador.',
+        'rol.in'             => 'Ese rol no es válido. Elige Control Escolar, Lector Fijo, Director, Subdirector u Orientador.',
         'orientador_id.required' => 'Elige un orientador.',
         'orientador_id.exists'   => 'Ese orientador no existe.',
         'password.required'  => 'Escribe la contraseña nueva.',
@@ -96,7 +97,7 @@ class ClavesController extends Controller
         return [
             'ok' => true,
             'roles' => User::select('rol', 'password', 'olvido_at')
-                ->whereIn('rol', $turno ? ['director', 'subdirector'] : ['director', 'subdirector', 'orientador'])->get()
+                ->whereIn('rol', $turno ? ['director', 'subdirector'] : ['director', 'subdirector', 'orientador', 'lector'])->get()
                 ->map(fn ($u) => [
                     'rol'       => $u->rol,
                     'borrada'   => (string) $u->getAuthPassword() === '',
@@ -162,6 +163,10 @@ class ClavesController extends Controller
             ? User::where('rol', 'control')->where('turno', $d['turno'])->first()
             : ($propia ? $request->user() : User::where('rol', $d['rol'])->first());
 
+        // Si la cuenta oficial todavía no se había creado (por ejemplo, en un equipo donde no se corrió sica:crear-usuarios), se crea aquí
+        // con la contraseña nueva que se está asignando, así el Secretario Escolar nunca se topa con "No existe la cuenta".
+        $usuario ??= $this->crearCuentaOficial($d['rol'], $esEncargado ? $d['turno'] : null);
+
         if (!$usuario) {
             return response()->json(['ok' => false, 'mensaje' => 'No existe la cuenta de ese rol.'], 404);
         }
@@ -187,6 +192,14 @@ class ClavesController extends Controller
             ->delete();
 
         return response()->json(['ok' => true]);
+    }
+
+    /** Crea (sin contraseña usable todavía) la cuenta oficial de un rol que falta; la contraseña se le asigna enseguida. */
+    private function crearCuentaOficial(string $rol, ?string $turno): ?User
+    {
+        $cuenta = collect(UsuarioSeeder::CUENTAS)->first(fn ($c) => $c['rol'] === $rol && ($c['turno'] ?? null) === $turno);
+
+        return $cuenta ? User::create($cuenta + ['password' => UsuarioSeeder::CLAVE_INICIAL]) : null;
     }
 
     /** Pone o cambia la contraseña propia de un orientador. */

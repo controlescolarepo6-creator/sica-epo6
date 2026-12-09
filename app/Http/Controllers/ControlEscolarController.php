@@ -1077,10 +1077,11 @@ class ControlEscolarController extends Controller
             ];
         }
 
-        $permisos = ['orientador' => 'editar', 'director' => 'ver', 'subdirector' => 'ver'];
+        $permisos = ['orientador' => 'editar', 'lector' => 'editar', 'director' => 'ver', 'subdirector' => 'ver'];
         foreach (DB::table('permisos')->select('rol', 'tipo')->get() as $p) {
             $permisos[$p->rol] = $p->tipo;
         }
+        $permisos['lector'] = 'editar';   // el Lector Fijo siempre usa la cámara
         $permisos['orientador'] = 'editar';   // el orientador siempre descarga listas y usa la cámara (ya no se configura en Permisos y Roles)
 
         return [

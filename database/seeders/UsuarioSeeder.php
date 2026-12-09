@@ -17,6 +17,8 @@ class UsuarioSeeder extends Seeder
         // Encargados de Control Escolar: una cuenta por turno, limitada a su turno. Los dos entran con la misma contraseña inicial (prepa06).
         ['rol' => 'control',     'name' => 'Encargado de Control Escolar (Matutino)',   'email' => 'encargado.matutino@epo6.edu.mx',   'turno' => 'Matutino'],
         ['rol' => 'control',     'name' => 'Encargado de Control Escolar (Vespertino)', 'email' => 'encargado.vespertino@epo6.edu.mx', 'turno' => 'Vespertino'],
+        // Lector Fijo: cuenta de la computadora de la entrada. Solo abre la cámara en modo automático (entrada y salida). Entra con la contraseña inicial (prepa06) hasta que el Secretario Escolar la cambie.
+        ['rol' => 'lector',      'name' => 'Lector Fijo',                  'email' => 'lector.fijo@epo6.edu.mx',           'turno' => null],
         ['rol' => 'director',    'name' => 'Director',                     'email' => 'director@epo6.edu.mx'],
         ['rol' => 'subdirector', 'name' => 'Subdirector',                  'email' => 'subdirector@epo6.edu.mx'],
         ['rol' => 'orientador',  'name' => 'Orientadores',                 'email' => 'orientador1@epo6.edu.mx'],

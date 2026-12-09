@@ -108,6 +108,14 @@ class AuthController extends Controller
             return response()->json($bloqueada);
         }
 
+        if ($usuario->rol === 'lector') {   // la puerta no se puede quedar sin lector: tampoco se bloquea desde aquí
+            return response()->json([
+                'ok'        => true,
+                'bloqueada' => false,
+                'mensaje'   => 'La cuenta del Lector Fijo no se bloquea desde aquí. Pide al Secretario Escolar que te genere una contraseña nueva.',
+            ]);
+        }
+
         if ($usuario->rol === 'control') {
             return response()->json([
                 'ok'        => true,
@@ -208,7 +216,7 @@ class AuthController extends Controller
         }
 
         $hash = (string) $usuario->getAuthPassword();
-        $olvido = $usuario->rol !== 'control' && $usuario->olvido_at !== null;
+        $olvido = !in_array($usuario->rol, ['control', 'lector'], true) && $usuario->olvido_at !== null;
         $orientador = null;
 
         if ($usuario->rol === 'orientador') {

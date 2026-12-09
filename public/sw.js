@@ -58,7 +58,7 @@ self.addEventListener('activate', e => {
 // se abre sin internet, entra directo al sistema en vez de mostrar "Sin conexión".
 // La copia de la página se guarda POR ROL ("/?rol=control", "/?rol=orientador"...): con varios roles abiertos a la vez en el mismo
 // navegador, la copia de uno nunca se le muestra a otro.
-const ROLES = ['control', 'orientador', 'director', 'subdirector'];
+const ROLES = ['control', 'orientador', 'director', 'subdirector', 'lector'];
 const claveCopia = rol => '/' + (ROLES.indexOf(rol) > -1 ? '?rol=' + rol : '');
 const rolDeUrl = url => url.searchParams.get('rol');
 

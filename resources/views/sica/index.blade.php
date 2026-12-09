@@ -139,6 +139,20 @@ html{-webkit-text-size-adjust:100%}
 body{padding-bottom:env(safe-area-inset-bottom)}
 body{overflow-x:hidden}
 /* ===== MODO TELÉFONO (orientador): solo escanear ===== */
+/* Lector Fijo (cuenta de la entrada): solo la cámara en modo automático; sin pestañas, sin botones de Entrada/Salida ni registros */
+body.modo-lector-fijo #selector-pestanas-superior,
+body.modo-lector-fijo #btn-regresar-panel,
+body.modo-lector-fijo #panel-lector .grupo-modo-lector,
+body.modo-lector-fijo #panel-lector #txt-modo-lector,
+body.modo-lector-fijo #panel-lector #btn-apagar-cam-fija,
+body.modo-lector-fijo #lector-registros-control{display:none !important}
+body.modo-lector-fijo .camera-box-ref{max-width:min(100%,560px);margin-left:auto;margin-right:auto}
+body.modo-lector-fijo #res-cam-fija{font-size:1.25rem;min-height:48px}
+/* CURP del personal no docente: una sola línea, letras parejas y columna con ancho fijo (antes se cortaba y se veía desalineada) */
+.curp-personal{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.82rem;letter-spacing:.06em;white-space:nowrap;display:inline-block;padding:.15rem .5rem;border-radius:.4rem;background:#f4eef0;color:#5a0016;font-weight:600}
+.curp-personal-input{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase}
+.tabla-personal .col-curp-personal{width:1%;white-space:nowrap;text-align:center}
+.tabla-personal td,.tabla-personal th{vertical-align:middle}
 body.modo-movil #selector-pestanas-superior,
 body.modo-movil #panel-orientador > *:not(#bloque-camara-orientador):not(#bloque-mi-grupo-orientador):not(#bloque-buscador-orientador):not(#bloque-tabla-orientador),
 body.modo-movil #btn-regresar-panel{display:none !important}
@@ -407,6 +421,7 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <option value="orientador">Orientador</option>
  <option value="director">Director</option>
  <option value="subdirector">Subdirector</option>
+ <option value="lector">Lector Fijo</option>
  </select>
  </div>
  <!-- Solo aparece con el rol Control Escolar: el Encargado entra al turno elegido en la pantalla anterior; el Secretario Escolar ve los dos turnos. -->
@@ -513,8 +528,9 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
   <div class="row g-2 align-items-end mb-3 p-2 rounded-3 border bg-white">
    <div class="col-12 small fw-semibold" style="color:#800020">Editar datos de la credencial (si la CURP o el nombre están mal)</div>
    <div class="col-md-5"><label class="form-label small mb-1" for="edit-nombre-personal">Nombre completo</label><input type="text" id="edit-nombre-personal" class="form-control form-control-sm" autocomplete="off" maxlength="150" oninput="editarPersonalEnVivo()"></div>
-   <div class="col-md-4"><label class="form-label small mb-1" for="edit-curp-personal">CURP</label><input type="text" id="edit-curp-personal" class="form-control form-control-sm font-monospace" autocomplete="off" maxlength="18" oninput="editarPersonalEnVivo()"><div id="curp-contador-personal" class="form-text fw-semibold">La CURP debe tener exactamente 18 caracteres.</div></div>
+   <div class="col-md-4"><label class="form-label small mb-1" for="edit-curp-personal">CURP</label><input type="text" id="edit-curp-personal" class="form-control form-control-sm curp-personal-input" autocomplete="off" maxlength="18" spellcheck="false" oninput="editarPersonalEnVivo()"></div>
    <div class="col-md-3"><button type="button" id="btn-guardar-personal" onclick="guardarCambiosPersonal()" class="btn btn-success btn-sm w-100">Guardar cambios</button></div>
+   <div class="col-12"><div id="curp-contador-personal" class="form-text fw-semibold m-0">La CURP debe tener exactamente 18 caracteres.</div></div>
   </div>
   <div class="row g-3 justify-content-center">
    <div class="col-md-5 text-center"><div class="small fw-semibold mb-1">Frente</div><canvas id="prev-personal-frente" class="preview-credencial" width="380" height="240" style="display:none"></canvas></div>
@@ -624,9 +640,6 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  </table>
  </div>
  <div class="d-flex align-items-center gap-2 mb-2 flex-wrap"><label class="small fw-semibold m-0" for="sel-hoja-pdf-grupo">Tamaño de hoja al imprimir:</label><select id="sel-hoja-pdf-grupo" class="form-select form-select-sm sel-hoja-pdf" style="max-width:250px" onchange="cambiarHoja(this.value)"><option value="carta">Carta (21.6 × 27.9 cm)</option><option value="oficio">Oficio (21.6 × 33.0 cm)</option></select></div>
- <button id="btn-pdf-grupo" onclick="descargarCredencialesPDF()" class="btn btn-vinotinto w-100 py-3 shadow-sm btn-accion-restringida">
- Descargar Credenciales Completas del Grupo (Frente y Reverso)
- </button>
  <div class="mt-2 p-2 border rounded-3 bg-white">
  <div class="small fw-semibold mb-1">Para imprimir por separado (primero el frente, luego el reverso):</div>
  <div class="d-flex align-items-center gap-2 mb-2 flex-wrap"><label class="small m-0" for="sel-voltear">Al voltear la hoja:</label>
@@ -682,7 +695,7 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <div class="p-3 bg-light rounded-4 border mb-3 text-center">
  <h6 class="fw-bold mb-3 text-uppercase" style="color:#800020">Lector Fijo - Control de Entradas y Salidas</h6>
  {{-- Por defecto el modo es AUTOMÁTICO: el sistema detecta el grupo del alumno y, según el horario del grupo, registra Entrada o Salida. Pulsar Entrada o Salida fuerza ese modo; pulsar el mismo botón otra vez regresa a Automático. --}}
- <div class="d-flex justify-content-center gap-2 mb-1 flex-wrap">
+ <div class="grupo-modo-lector d-flex justify-content-center gap-2 mb-1 flex-wrap">
  <button onclick="setModoEscaneo('Entrada')" id="btn-modo-entrada" class="btn btn-outline-dark bg-white px-3 py-2 fw-semibold shadow-sm small">Entrada</button>
  <button onclick="setModoEscaneo('Salida')" id="btn-modo-salida" class="btn btn-outline-dark bg-white px-3 py-2 fw-semibold shadow-sm small">Salida</button>
  </div>
@@ -693,7 +706,7 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  </div>
  <div id="res-cam-fija" class="res-scan mb-2" role="status" aria-live="polite"></div>
  <button onclick="activarCamaraFija()" class="btn btn-vinotinto px-4 py-2 rounded-pill shadow-sm small">Activar Cámara</button>
- <button onclick="apagarCamaraFija()" class="btn btn-dark py-2 px-3 rounded-pill small">Apagar</button>
+ <button onclick="apagarCamaraFija()" id="btn-apagar-cam-fija" class="btn btn-dark py-2 px-3 rounded-pill small">Apagar</button>
  </div>
  <!-- SOLO CONTROL ESCOLAR: registros de entradas y salidas (el buscador y la tabla se pasan aquí desde el Panel de Orientadores) -->
  <div id="lector-registros-control" class="d-none">
@@ -1048,7 +1061,7 @@ window.SICA_ESTADO = @json($estado ?? null);   // solo con sesión iniciada: lis
  * X-Sica-Rol: así el servidor usa la cookie de sesión de ese rol y no la de otra pestaña. Lo que se guarda en el navegador
  * (datos, cola de escaneos, pendientes) también lleva el rol en su nombre para que las pestañas no se pisen entre sí.
  * Solo sirve para elegir la sesión: los permisos reales los decide siempre el servidor. */
-const ROLES_SICA = ['control', 'orientador', 'director', 'subdirector'];
+const ROLES_SICA = ['control', 'orientador', 'director', 'subdirector', 'lector'];
 let ROL_SESION = (function () { try { const r = new URLSearchParams(location.search).get('rol'); return ROLES_SICA.indexOf(r) > -1 ? r : null; } catch (e) { return null; } })();
 let SUF_ROL = ROL_SESION ? '_' + ROL_SESION : '';   // al abrir la página sale de la URL; al iniciar o cerrar sesión se cambia con fijarClavesDeRol()
 (function () {
@@ -1074,7 +1087,7 @@ const TITULO_BASE = document.title;
  */
 const LIMPIEZA = 'sica_epo6_limpieza_3';
 if (!localStorage.getItem(LIMPIEZA)) {
- ['', '_control', '_orientador', '_director', '_subdirector'].forEach(x => localStorage.removeItem('sica_epo6_v4' + x));
+ ['', '_control', '_orientador', '_director', '_subdirector', '_lector'].forEach(x => localStorage.removeItem('sica_epo6_v4' + x));
  localStorage.removeItem('sica_epo6_plantilla_oficial');
  localStorage.setItem(LIMPIEZA, '1');
 }
@@ -1082,7 +1095,7 @@ if (!localStorage.getItem(LIMPIEZA)) {
 const ES_MOVIL = /Android|iPhone|iPad|iPod|Mobile|Tablet|Silk|webOS|BlackBerry|Opera Mini/i.test(navigator.userAgent)
  || (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1) // iPad con iPadOS se identifica como Mac
  || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches); // pantalla táctil (aunque use "sitio de escritorio")
-const correosRoles = {orientador:'orientador1@epo6.edu.mx',director:'director@epo6.edu.mx',subdirector:'subdirector@epo6.edu.mx',control:'control.escolar@epo6.edu.mx'};
+const correosRoles = {orientador:'orientador1@epo6.edu.mx',director:'director@epo6.edu.mx',subdirector:'subdirector@epo6.edu.mx',control:'control.escolar@epo6.edu.mx',lector:'lector.fijo@epo6.edu.mx'};
 const CORREOS_ENCARGADO = {Matutino: 'encargado.matutino@epo6.edu.mx', Vespertino: 'encargado.vespertino@epo6.edu.mx'};
 let turnoSesion = null;   // turno al que está limitada la sesión (Encargado de Control Escolar); null = sin límite (Secretario Escolar u otros roles)
 /* Correo que corresponde al rol elegido. Control Escolar tiene dos tipos de cuenta: Encargado (según el turno elegido) y Secretario Escolar. */
@@ -1090,10 +1103,12 @@ function correoDeRol(rol) {
  if (rol === 'control' && $('#cuenta-control').val() !== 'secretario') return CORREOS_ENCARGADO[turnoActivo] || CORREOS_ENCARGADO.Matutino;
  return correosRoles[rol] || '';
 }
-const nombresRoles = {orientador:'Orientador',director:'Director',subdirector:'Subdirector',control:'Encargado de Control Escolar'};
+const nombresRoles = {orientador:'Orientador',director:'Director',subdirector:'Subdirector',control:'Encargado de Control Escolar',lector:'Lector Fijo'};
+/* Nombre del rol tal como se muestra: la cuenta de Control Escolar sin límite de turno es el Secretario Escolar; con turno, el Encargado de ese turno */
+function nombreRolMostrado(rol) { return (rol === 'control' && !turnoSesion) ? 'Secretario Escolar' : nombresRoles[rol]; }
 const ordenPaneles = ['orientador','lector','alumno'];
 let db = JSON.parse(localStorage.getItem(LS) || 'null') || {
- permisos: {orientador:'editar', director:'ver', subdirector:'ver'},
+ permisos: {orientador:'editar', lector:'editar', director:'ver', subdirector:'ver'},
  plantillas: {}, // claveGrupo -> {frente:{img,fmt}, reverso:{img,fmt}} (plantilla propia opcional por grupo)
  horarios: {}, // claveGrupo ("Turno-grado-grupo") -> {entrada, salida, orientadorId, tolEntrada, tolSalida (minutos)}
  orientadores: [], // {id, nombre}
@@ -2285,12 +2300,19 @@ function mostrarSeccion(id) {
  const esControl = rol === 'control';
  $('#lector-registros-control').toggleClass('d-none', !esControl);
  (esControl ? $('#destino-tabla-lector') : $('#panel-orientador')).append($('#bloque-buscador-orientador, #bloque-tabla-orientador'));
- if (!plantillasPedidas && !(ES_MOVIL && rol === 'orientador')) { plantillasPedidas = true; cargarPlantillasDefault(); }   // las plantillas de Word solo se bajan al entrar
+ if (!plantillasPedidas && !(ES_MOVIL && rol === 'orientador') && rol !== 'lector') { plantillasPedidas = true; cargarPlantillasDefault(); }   // las plantillas de Word solo se bajan al entrar
  pintarBotonesTurno();
- $('#badge-rol-activo').text('Rol: ' + nombresRoles[rol] + (orientadorActivo ? ' — ' + orientadorActivo.nombre : ''));
- document.title = nombresRoles[rol] + ' | SICA-EPO6';   // con varios roles abiertos, cada pestaña dice cuál es
+ $('#badge-rol-activo').text('Rol: ' + nombreRolMostrado(rol) + (orientadorActivo ? ' — ' + orientadorActivo.nombre : ''));
+ document.title = nombreRolMostrado(rol) + ' | SICA-EPO6';   // con varios roles abiertos, cada pestaña dice cuál es
  indicePanelActual = 0;
- if (rol === 'orientador') {
+ // Lector Fijo: solo la cámara en modo automático (entrada o salida según el horario). Sin pestañas ni registros.
+ document.body.classList.toggle('modo-lector-fijo', rol === 'lector');
+ if (rol === 'lector') {
+ modoEscaneo = 'Auto'; setModoEscaneo('Auto');   // siempre Automático
+ $('#selector-pestanas-superior').hide();
+ $('#btn-regresar-panel').addClass('d-none');
+ seleccionarPerfil('lector');
+ } else if (rol === 'orientador') {
  gruposDelOrientador = calcularGruposOrientador(orientadorActivo.id);
  $('#selector-pestanas-superior').hide();
  $('#btn-regresar-panel').addClass('d-none');
@@ -2310,6 +2332,8 @@ function mostrarSeccion(id) {
  aplicarPermisos(rol);
  // En teléfono, la cámara (trasera) se enciende sola
  if (ES_MOVIL && rol === 'orientador') setTimeout(activarCamaraOrientador, 400);
+ // En el Lector Fijo la cámara se enciende sola (el navegador pide permiso la primera vez)
+ if (rol === 'lector') setTimeout(activarCamaraFija, 500);
  }
 }
 /*
@@ -2348,7 +2372,7 @@ function cerrarSesion() {
  orientadorActivo = null;
  rolActivo = null;
  _etagEstado = null;
- document.body.classList.remove('modo-movil');
+ document.body.classList.remove('modo-movil', 'modo-lector-fijo');
  fetch('/auth/logout', {
  method: 'POST',
  headers: {'Accept':'application/json', 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') || ''}
@@ -2384,12 +2408,12 @@ function regresarPanel() {
 }
 /* ============ PERMISOS ============ */
 function permisoPermite() {
- if (rolActivo === 'control') return true;
+ if (rolActivo === 'control' || rolActivo === 'lector') return true;
  if ((db.permisos[rolActivo] || 'ver') !== 'editar') { alert('No tienes permiso para realizar esta acción. Se requiere autorización del Encargado de Control Escolar.'); return false; }
  return true;
 }
 function aplicarPermisos(rol) {
- const ok = rol === 'control' || db.permisos[rol] === 'editar';
+ const ok = rol === 'control' || rol === 'lector' || db.permisos[rol] === 'editar';
  $('.btn-accion-restringida').toggleClass('bloqueado-permiso', !ok).attr('title', ok ? null : 'Requiere autorización de Control Escolar');
  $('#aviso-camara-bloqueada').toggleClass('d-none', ok);
  bloquearEdicionCredencial();
@@ -2443,7 +2467,7 @@ function llamarClaves(url, metodo, cuerpo, reintento) {
   });
  }).catch(() => ({ok:false, mensaje:'Sin conexión con el servidor. Inténtalo de nuevo cuando haya internet.'}));   // sin internet: no se queda un error sin capturar
 }
-const NOMBRES_CUENTA = {director: 'Director', subdirector: 'Subdirector', orientador: 'Orientadores · contraseña general', control: 'Control Escolar (mi cuenta)'};
+const NOMBRES_CUENTA = {director: 'Director', subdirector: 'Subdirector', orientador: 'Orientadores · contraseña general', control: 'Secretario Escolar (mi cuenta)', lector: 'Lector Fijo'};
 let clavesRoles = [];        // [{rol, borrada, bloqueada}]
 let cuentaSel = '';          // 'rol:director' | 'rol:control' | 'ori:ID' | '' (ninguna)
 let menuOriAbierto = false;  // lista desplegable de orientadores abierta
@@ -2555,7 +2579,7 @@ function renderClaves() {
  // Encargado de turno: Director, Subdirector y los orientadores de su turno. Secretario Escolar: todo, incluidas las cuentas de los Encargados.
  $('#botones-roles-clave').html(turnoSesion
   ? rolBtn('director') + rolBtn('subdirector') + personal
-  : rolBtn('director') + rolBtn('subdirector') + rolBtn('orientador') + personal + rolBtn('control') + encBtn('Matutino') + encBtn('Vespertino'));
+  : rolBtn('director') + rolBtn('subdirector') + rolBtn('orientador') + personal + rolBtn('lector') + rolBtn('control') + encBtn('Matutino') + encBtn('Vespertino'));
  // Resumen de cuentas que esperan a Control Escolar
  const esperan = [];
  clavesRoles.forEach(r => { if (r.bloqueada || r.borrada) esperan.push(NOMBRES_CUENTA[r.rol] || r.rol); });
@@ -2572,10 +2596,11 @@ function renderPanelCuenta() {
  $('#panel-estado').html((c.control || c.tipo === 'enc') ? '' : etiquetaCuenta(c.borrada, c.bloqueada));
  $('#campo-clave-actual').toggleClass('d-none', !c.control);
  $('#btn-generar-guardar').toggleClass('d-none', !!c.control);   // en un clic: genera + guarda (no aplica a la propia de Control, que pide la actual)
- $('#btn-borrar-clave').toggleClass('d-none', !!c.control || c.tipo === 'enc' || c.borrada);
+ $('#btn-borrar-clave').toggleClass('d-none', !!c.control || c.tipo === 'enc' || c.rol === 'lector' || c.borrada);   // las cuentas de la entrada y de los Encargados no se dejan sin contraseña
  $('#btn-desbloquear-clave').toggleClass('d-none', !c.bloqueada);
  $('#btn-quitar-clave').toggleClass('d-none', !(c.tipo === 'ori' && c.propia));
  $('#panel-ayuda').text(c.control ? 'Para cambiar tu propia contraseña escribe primero la actual.'
+  : c.rol === 'lector' ? 'Cuenta de la computadora de la entrada (Lector Fijo). Genera una contraseña nueva y entrégala en persona; la anterior dejará de servir.'
   : c.tipo === 'enc' ? 'Solo el Secretario Escolar puede cambiar la contraseña de un Encargado. Genera una nueva y entrégasela en persona; la anterior dejará de servir y se cerrará su sesión.'
   : c.bloqueada ? 'La persona marcó "¿Olvidaste tu contraseña?" y no puede entrar. Borra la anterior y genera una nueva para darle acceso otra vez.'
   : c.borrada ? 'No tiene contraseña: no puede entrar. Genera una nueva y entrégasela.'
@@ -3750,7 +3775,7 @@ function renderTabla() {
 let _temporizadorTabla = null;
 function renderTablaPronto() { clearTimeout(_temporizadorTabla); _temporizadorTabla = setTimeout(renderTabla, 150); }
 function aplicarPermisosSolo() {
- const ok = rolActivo === 'control' || db.permisos[rolActivo] === 'editar';
+ const ok = rolActivo === 'control' || rolActivo === 'lector' || db.permisos[rolActivo] === 'editar';
  $('.btn-accion-restringida').toggleClass('bloqueado-permiso', !ok);
  bloquearEdicionCredencial();
  $('#aviso-camara-bloqueada').toggleClass('d-none', ok);
@@ -4916,11 +4941,11 @@ function renderPersonal() {
  if (!lista.length) {
   caja.html('<span class="text-muted">Aún no hay personal no docente del turno ' + esc(turnoActivo) + '.</span>');
  } else {
-  const filas = lista.map(p => '<tr><td>' + esc(p.nombre) + '</td><td>' + (p.curp ? '<span class="font-monospace">' + esc(p.curp) + '</span>' : '<span class="badge bg-warning text-dark">Sin CURP</span>') + '</td>' +
-   '<td class="text-center text-nowrap"><button type="button" data-p="' + esc(p.id) + '" onclick="elegirPersonalCred(this.dataset.p)" class="btn btn-outline-dark btn-sm me-1">Ver credencial</button>' +
-   '<button type="button" data-p="' + esc(p.id) + '" onclick="eliminarPersonal(this.dataset.p)" class="btn btn-outline-danger btn-sm">Eliminar</button></td></tr>').join('');
-  caja.html('<div class="fw-semibold mb-1">' + lista.length + ' persona(s) del turno ' + esc(turnoActivo) + (sinCurp ? ' · ' + sinCurp + ' sin CURP (su credencial no llevará QR)' : '') + '</div>' +
-   '<div class="table-responsive border rounded-3 bg-white" style="max-height:320px;overflow:auto"><table class="table table-sm table-striped align-middle mb-0 small"><thead class="table-dark"><tr><th>Nombre</th><th>CURP</th><th></th></tr></thead><tbody>' + filas + '</tbody></table></div>');
+  const filas = lista.map(p => '<tr><td>' + esc(p.nombre) + '</td><td class="col-curp-personal">' + (p.curp ? '<span class="curp-personal">' + esc(p.curp) + '</span>' : '<span class="badge bg-warning text-dark">Sin CURP</span>') + '</td>' +
+   '<td class="text-center text-nowrap"><button type="button" data-p="' + esc(p.id) + '" onclick="eliminarPersonal(this.dataset.p)" class="btn btn-outline-danger btn-sm px-3">Eliminar</button></td></tr>').join('');
+  caja.html('<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"><div class="fw-semibold">' + lista.length + ' persona(s) del turno ' + esc(turnoActivo) + (sinCurp ? ' · ' + sinCurp + ' sin CURP (su credencial no llevará QR)' : '') + '</div>' +
+   '<button type="button" onclick="eliminarTodoPersonal()" class="btn btn-danger btn-sm py-1 px-3 fw-semibold">Eliminar todos del turno</button></div>' +
+   '<div class="table-responsive border rounded-3 bg-white" style="max-height:320px;overflow:auto"><table class="table table-sm table-striped align-middle mb-0 small tabla-personal"><thead class="table-dark"><tr><th>Nombre</th><th class="col-curp-personal">CURP</th><th class="text-center">Acción</th></tr></thead><tbody>' + filas + '</tbody></table></div>');
  }
  if (panelPersonalVisible()) { pintarPreviewPersonal(); cargarReportePersonal(); }
 }
@@ -5028,6 +5053,19 @@ function eliminarPersonal(id) {
  if (!p || !confirm('¿Eliminar a ' + p.nombre + ' de la lista de personal no docente? También se borrarán sus asistencias.')) return;
  llamarPersonal('/api/sica/personal/' + encodeURIComponent(id), 'DELETE').then(d => {
   if (!d.ok) { alert(d.mensaje || 'No se pudo eliminar.'); return; }
+  cargarPersonal();
+ }).catch(() => alert('No se pudo eliminar. Revisa tu conexión.'));
+}
+/* Borra a todo el personal del turno que se está viendo (con doble confirmación, igual que "Borrar todos los grupos" de los orientadores) */
+function eliminarTodoPersonal() {
+ const lista = personalDelTurno();
+ if (!lista.length) { alert('No hay personal no docente en el turno ' + turnoActivo + '.'); return; }
+ if (!confirm('¿Eliminar a TODO el personal no docente del turno ' + turnoActivo + '?\n\nSe borrarán ' + lista.length + ' persona(s) y todas sus asistencias de forma permanente. Esta acción no se puede deshacer.')) return;
+ if (!confirm('Última confirmación: se borrará toda la lista del personal no docente del turno ' + turnoActivo + '. ¿Continuar?')) return;
+ llamarPersonal('/api/sica/personal', 'DELETE', {turno: turnoActivo}).then(d => {
+  if (!d.ok) { alert(d.mensaje || 'No se pudo eliminar la lista.'); return; }
+  personalSel = '';
+  $('#resumen-personal').text('Se eliminó al personal no docente del turno ' + turnoActivo + ' (' + (d.borrados || 0) + ').');
   cargarPersonal();
  }).catch(() => alert('No se pudo eliminar. Revisa tu conexión.'));
 }
@@ -5187,15 +5225,6 @@ function generarPDFCredenciales(alumnos, nombreArchivo, boton, textoBoton, onFin
   };
   paso();
  } catch (e) { falla(e); }
-}
-function descargarCredencialesPDF() {
- if (!permisoPermite()) return;
- const l = alumnosCred().filter(a => a.curp);
- const sinCurp = alumnosCred().length - l.length;
- if (!l.length) { alert('No hay alumnos con CURP asignado en este grupo. Sube primero la lista con CURP y nombre completo.'); return; }
- generarPDFCredenciales(l, 'credenciales_' + nomGrado[credSel.grado] + '_' + credSel.grupo + '_' + turnoCred + '.pdf',
-  document.getElementById('btn-pdf-grupo'), 'Descargar Credenciales Completas del Grupo (Frente y Reverso)',
-  () => { if (sinCurp > 0) alert('Se descargaron ' + l.length + ' credenciales (frente y reverso). ' + sinCurp + ' alumno(s) no tienen CURP asignado todavía y no se incluyeron.'); });
 }
 function descargarCredencialIndividual() {
  if (!permisoPermite()) return;

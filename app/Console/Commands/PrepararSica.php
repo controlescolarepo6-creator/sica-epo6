@@ -76,6 +76,8 @@ class PrepararSica extends Command
                 $this->callSilently('migrate', ['--force' => true]);
                 $ahora['bd'] = $huellaBd;
             }
+            // Cuentas oficiales (Secretario, Encargados, Lector Fijo, Director...): crea las que falten sin tocar las que ya existen
+            $this->callSilently('sica:crear-usuarios');
             app(ControlEscolarController::class)->calentar();
         } catch (\Throwable $e) {
             // Si la base de datos no responde no pasa nada: el sistema abre igual y se prepara con el primer uso

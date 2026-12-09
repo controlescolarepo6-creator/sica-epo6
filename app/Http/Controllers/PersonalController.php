@@ -209,6 +209,26 @@ class PersonalController extends Controller
     }
 
     /**
+     * Borra a TODO el personal no docente de un turno (y sus asistencias, que se borran con cada persona).
+     * El Encargado solo puede borrar su turno; el Secretario Escolar, el turno que le pida (el que está viendo).
+     */
+    public function destroyAll(Request $request): JsonResponse
+    {
+        $d = $request->validate(['turno' => 'nullable|in:Matutino,Vespertino']);
+        $turno = $this->turnoPermitido($request, $d['turno'] ?? null);
+
+        $n = 0;
+        DB::transaction(function () use ($turno, &$n) {
+            foreach (PersonalNoDocente::where('turno', $turno)->get() as $p) {
+                $p->delete();   // una por una, para que sus asistencias se borren igual que en destroy()
+                $n++;
+            }
+        });
+
+        return response()->json(['ok' => true, 'borrados' => $n, 'turno' => $turno]);
+    }
+
+    /**
      * Reporte de asistencia del personal no docente de un turno, por día, semana (lunes a domingo) o mes.
      * Devuelve un renglón por persona y por día (entrada, salida y estatus) y el resumen por día para la gráfica.
      * Un día sin ningún registro del turno (fin de semana, día sin clases, día que aún no llega) no cuenta como falta.

@@ -8,7 +8,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Una sesión por rol: permite tener abiertos Control Escolar, Orientador, Director y Subdirector AL MISMO TIEMPO
- * en el mismo navegador (una pestaña por rol).
+ * en el mismo navegador (una pestaña por rol; el Lector Fijo también tiene la suya).
  *
  * Antes, Laravel guardaba UNA sola cookie de sesión por navegador: al entrar con otro rol se cerraba el anterior.
  * Ahora cada rol usa su propia cookie ("sica_sesion_control", "sica_sesion_orientador"...). La pestaña dice a qué rol
@@ -21,7 +21,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class SesionPorRol
 {
-    public const ROLES = ['control', 'orientador', 'director', 'subdirector'];
+    public const ROLES = ['control', 'orientador', 'director', 'subdirector', 'lector'];
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -34,7 +34,7 @@ class SesionPorRol
         return $next($request);
     }
 
-    /** Rol que pide la pestaña (solo uno de los 4 válidos) o null si no dice ninguno. */
+    /** Rol que pide la pestaña (solo uno de los 5 válidos) o null si no dice ninguno. */
     public static function rolDe(Request $request): ?string
     {
         $rol = $request->header('X-Sica-Rol') ?: $request->query('rol');

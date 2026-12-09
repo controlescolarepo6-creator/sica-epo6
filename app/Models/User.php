@@ -15,7 +15,7 @@ class User extends Authenticatable
     /**
      * Roles válidos del sistema SICA.
      */
-    public const ROLES = ['control', 'director', 'subdirector', 'orientador'];
+    public const ROLES = ['control', 'director', 'subdirector', 'orientador', 'lector'];
 
     protected $fillable = [
         'name',
