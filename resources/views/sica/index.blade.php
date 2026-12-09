@@ -415,20 +415,13 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <div class="mb-3">
  <label class="form-label">Seleccionar Rol</label>
  <select id="rol-select" class="form-select shadow-sm" onchange="actualizarCredenciales(true)">
- <option value="control" selected>Control Escolar</option>
+ <option value="secretario">Secretario Escolar</option>
+ <option value="control" selected>Encargado de Control Escolar</option>
  <option value="orientador">Orientador</option>
  <option value="director">Director</option>
  <option value="subdirector">Subdirector</option>
  <option value="lector">Lector Fijo</option>
  </select>
- </div>
- <!-- Solo aparece con el rol Control Escolar: el Encargado entra al turno elegido en la pantalla anterior; el Secretario Escolar ve los dos turnos. -->
- <div id="campo-cuenta-control" class="mb-3">
-  <label class="form-label">Cuenta</label>
-  <select id="cuenta-control" class="form-select shadow-sm" onchange="actualizarCredenciales(true)">
-   <option value="encargado" selected>Encargado de Control Escolar (turno elegido)</option>
-   <option value="secretario">Secretario Escolar (ambos turnos)</option>
-  </select>
  </div>
  <!-- Solo aparece cuando el rol elegido es Orientador: ahí se elige su nombre de la lista que subió Control Escolar. El grupo se calcula solo, el orientador no lo elige. -->
  <div id="campo-orientador-login" class="mb-3 d-none">
@@ -1097,9 +1090,12 @@ const ES_MOVIL = /Android|iPhone|iPad|iPod|Mobile|Tablet|Silk|webOS|BlackBerry|O
 const correosRoles = {orientador:'orientador1@epo6.edu.mx',director:'director@epo6.edu.mx',subdirector:'subdirector@epo6.edu.mx',control:'control.escolar@epo6.edu.mx',lector:'lector.fijo@epo6.edu.mx'};
 const CORREOS_ENCARGADO = {Matutino: 'encargado.matutino@epo6.edu.mx', Vespertino: 'encargado.vespertino@epo6.edu.mx'};
 let turnoSesion = null;   // turno al que está limitada la sesión (Encargado de Control Escolar); null = sin límite (Secretario Escolar u otros roles)
-/* Correo que corresponde al rol elegido. Control Escolar tiene dos tipos de cuenta: Encargado (según el turno elegido) y Secretario Escolar. */
+/* El selector de rol tiene "Secretario Escolar" y "Encargado de Control Escolar" como roles separados; los dos son el rol interno 'control'
+   (el Secretario sin límite de turno, el Encargado limitado al turno elegido). rolElegido() devuelve el rol interno. */
+const rolElegido = () => { const v = $('#rol-select').val(); return v === 'secretario' ? 'control' : v; };
+/* Correo que corresponde al rol elegido: Secretario Escolar, o Encargado (según el turno elegido). */
 function correoDeRol(rol) {
- if (rol === 'control' && $('#cuenta-control').val() !== 'secretario') return CORREOS_ENCARGADO[turnoActivo] || CORREOS_ENCARGADO.Matutino;
+ if (rol === 'control' && $('#rol-select').val() !== 'secretario') return CORREOS_ENCARGADO[turnoActivo] || CORREOS_ENCARGADO.Matutino;
  return correosRoles[rol] || '';
 }
 const nombresRoles = {orientador:'Orientador',director:'Director',subdirector:'Subdirector',control:'Encargado de Control Escolar',lector:'Lector Fijo'};
@@ -2166,10 +2162,9 @@ function orientadorDelTurno(o) {
 function calcularTurnosOrientador(id) { return Object.entries(db.horarios).filter(([k, v]) => v.orientadorId === id).map(([k]) => parseClave(k).turno); }
 let _correoEditado = false;   // la persona ya escribió o borró el correo: las actualizaciones automáticas no se lo vuelven a llenar
 function actualizarCredenciales(reiniciarCorreo) {
- const rol = $('#rol-select').val();
+ const rol = rolElegido();
  if (reiniciarCorreo === true) _correoEditado = false;
  if (!_correoEditado) $('#input-correo').val(correoDeRol(rol));
- $('#campo-cuenta-control').toggleClass('d-none', rol !== 'control');
  const esOrientador = rol === 'orientador';
  $('#campo-orientador-login').toggleClass('d-none', !esOrientador);
  if (esOrientador) {
@@ -2213,7 +2208,7 @@ function iniciarEsperaLogin(segundos) {
 function intentarEntrar(reintento) {
  if (_entrando) return;   // un solo intento a la vez (Enter + clic mandaban dos y el segundo gastaba otro intento)
  if (Date.now() < _esperaLoginHasta) return;   // límite de intentos: todavía no se puede volver a intentar
- const rol = $('#rol-select').val();
+ const rol = rolElegido();
  const clave = $('#input-clave').val();
  if (!clave) { alert('Escribe tu contraseña.'); return; }
  if (rol === 'orientador') {
@@ -2293,7 +2288,7 @@ function mostrarSeccion(id) {
  pintarTurnoElegido();
  if (id === 'vista-login') actualizarCredenciales(true);
  if (id === 'vista-sistema') {
- const rol = rolActivo = $('#rol-select').val();
+ const rol = rolActivo = rolElegido();
  // Control Escolar: buscador + tabla de registros van en el Lector Fijo (así el Panel de Orientadores no queda tan cargado).
  // Orientador, Director y Subdirector los siguen viendo en el Panel de Orientadores.
  const esControl = rol === 'control';
@@ -2789,7 +2784,7 @@ function irAControl(cuenta, silencio) {
  if (rolActivo === 'control') { abrirSolicitudCuenta(cuenta); return; }
  if (rolActivo) return;
  _solicitudPendiente = cuenta;
- $('#rol-select').val('control');
+ $('#rol-select').val('secretario');
  mostrarSeccion('vista-login');   // ya llena el correo de Control Escolar
  $('#input-clave').trigger('focus');
  try { window.focus(); } catch (e) {}
@@ -3143,8 +3138,8 @@ function quitarClaveOrientador() {
 }
 /* ---- Pantalla de inicio de sesión: ventana central de "¿Olvidaste tu contraseña?" ---- */
 function abrirModalCuenta(modo, mensaje) {
- const rol = $('#rol-select').val();
- const nombre = rol === 'orientador' ? ($('#select-orientador-login option:selected').text() || 'Orientador') : (nombresRoles[rol] || rol);
+ const rol = rolElegido();
+ const nombre = rol === 'orientador' ? ($('#select-orientador-login option:selected').text() || 'Orientador') : ($('#rol-select option:selected').text() || nombresRoles[rol] || rol);
  const btn = (txt, cls, fn) => '<button type="button" class="btn ' + cls + ' px-4" onclick="' + fn + '">' + txt + '</button>';
  let titulo, texto, botones;
  if (modo === 'confirmar') {
@@ -3171,7 +3166,7 @@ function cerrarModalCuenta() { $('#modal-cuenta').addClass('d-none'); }
 $(document).on('click', '#modal-cuenta', function (e) { if (e.target === this && !_olvidoEnCurso) cerrarModalCuenta(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal-cuenta').hasClass('d-none') && !_olvidoEnCurso) cerrarModalCuenta(); });
 function olvideContrasena() {
- const rol = $('#rol-select').val();
+ const rol = rolElegido();
  if (rol === 'orientador' && !$('#select-orientador-login').val()) { alert('Primero selecciona tu nombre de la lista.'); return; }
  abrirModalCuenta('confirmar');
 }
@@ -3180,7 +3175,7 @@ let _olvidoEnCurso = false;   // evita que el aviso se mande (y el mensaje salga
 function confirmarOlvido(reintento) {
  if (_olvidoEnCurso && !reintento) return;
  _olvidoEnCurso = true;
- const rol = $('#rol-select').val();
+ const rol = rolElegido();
  const o = rol === 'orientador' ? db.orientadores.find(x => x.id === $('#select-orientador-login').val()) : null;
  // El correo se toma del ROL elegido (no del campo de texto): en computadora el navegador puede dejar ese campo vacío,
  // con otro rol o autocompletado con un correo guardado, y entonces el servidor rechazaba la petición sin avisar.
@@ -5285,7 +5280,7 @@ function entrarAlSistema(restaurando) {
  //    (escáner y gráficas; Excel y PDF siguen bajando detrás porque solo se usan al descargar) y las pestañas ocultas ya dibujadas. Así al entrar no hay nada "cargando" ni se espera al cambiar de pestaña.
  //    Tope de 5 s para no dejar a nadie atorado si algo no baja (sin internet, servidor lento): entonces abre y lo demás sigue detrás.
  const libs = Promise.resolve(window.SICA_VISTA_LISTA).catch(() => {});   // Excel y PDF NO se esperan: solo se usan al descargar
- const conCopia = $('#rol-select').val() === 'control' && ['frente', 'reverso'].every(l => leerPrevCache(turnoCred, l));   // las vistas previas ya están guardadas: se pintan al instante
+ const conCopia = rolElegido() === 'control' && ['frente', 'reverso'].every(l => leerPrevCache(turnoCred, l));   // las vistas previas ya están guardadas: se pintan al instante
  const todo = Promise.all([datosListos, window.SICA_DOCX_LISTO || null, conCopia ? null : plantillas, libs]).catch(() => {});
  if (restaurando) pantallaCarga(true);   // al recargar la página con la sesión abierta no se ve el login mientras tanto
  // ARRANQUE RÁPIDO: el panel se abre en cuanto están los datos (al recargar ya vienen dentro de la página: es inmediato). Las librerías, las plantillas de Word
@@ -5318,7 +5313,7 @@ function pantallaCarga(mostrar) {
 let _promesaPlantillas = null;
 function precargarPlantillasEntrada() {
  if (_promesaPlantillas) return _promesaPlantillas;
- if (ES_MOVIL && $('#rol-select').val() === 'orientador') return Promise.resolve();   // el teléfono del orientador solo escanea
+ if (ES_MOVIL && rolElegido() === 'orientador') return Promise.resolve();   // el teléfono del orientador solo escanea
  plantillasPedidas = true;
  return _promesaPlantillas = Promise.resolve(cargarPlantillasDefault()).catch(() => {});
 }
@@ -5345,7 +5340,7 @@ function fijarTurnoDeSesion(t) {
 }
 function restaurarSesion(S) {
  fijarTurnoDeSesion(S.turno);
- $('#rol-select').val(S.rol);
+ $('#rol-select').val(S.rol === 'control' && !S.turno ? 'secretario' : S.rol);
  if (S.rol === 'orientador') {
  const id = localStorage.getItem('sica_orientador');
  orientadorActivo = db.orientadores.find(o => o.id === id) || null;
@@ -5476,7 +5471,7 @@ $(function () {
   /* Versión nueva del sistema: sin sesión abierta se recarga sola; con sesión abierta (escaneando) aparece una barra para tocar y no interrumpir */
   const hayVersionNueva = () => {
    // Sin sesión se recarga sola, pero NO si la persona está escribiendo en el inicio de sesión (perdería lo escrito): en ese caso solo aparece la barra
-   const escribiendo = !rolActivo && ($('#input-correo').val() !== (correosRoles[$('#rol-select').val()] || '') || !!$('#input-clave').val() || _correoEditado);
+   const escribiendo = !rolActivo && ($('#input-correo').val() !== (correoDeRol(rolElegido()) || '') || !!$('#input-clave').val() || _correoEditado);
    if (!rolActivo && !escribiendo) { location.reload(); return; }
    if (document.getElementById('barra-version-nueva')) return;
    const bar = document.createElement('button');
