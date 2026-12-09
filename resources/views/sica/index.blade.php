@@ -2125,7 +2125,8 @@ function calcularGruposOrientador(orientadorId) {
  return Object.entries(db.horarios)
  .filter(([k, v]) => v.orientadorId === orientadorId)
  .map(([k]) => parseClave(k))
- .filter(g => g.turno === turnoActivo);
+ // Todos sus grupos, del turno Matutino y del Vespertino, sin importar por cuál turno entró: él elige cuál ver en "Grupo(s) que te corresponden"
+ .sort((a, b) => (a.turno === b.turno ? 0 : (a.turno === 'Matutino' ? -1 : 1)) || a.grado - b.grado || a.grupo - b.grupo);
 }
 /* Grupos (todos) que ya tiene cada orientador, para mostrarlo en la lista. Un orientador puede tener varios grupos. */
 function gruposDeOrientadores(claveActual) {
@@ -3746,7 +3747,8 @@ function configurarMiGrupoOrientador() {
  if (!tieneGrupos) { filtro = null; return; }
  $('#sel-mi-grupo').html(gruposDelOrientador.map(g =>
  '<option value="' + claveGrupo(g.grado, g.grupo, g.turno) + '">' + nomGrado[g.grado] + ' grado - Grupo ' + g.grupo + ' (' + g.turno + ')</option>').join(''));
- const primero = claveGrupo(gruposDelOrientador[0].grado, gruposDelOrientador[0].grupo, gruposDelOrientador[0].turno);
+ const g0 = gruposDelOrientador.find(g => g.turno === turnoActivo) || gruposDelOrientador[0];   // al entrar, empieza en un grupo del turno por el que entró
+ const primero = claveGrupo(g0.grado, g0.grupo, g0.turno);
  $('#sel-mi-grupo').val(primero);
  elegirMiGrupo(primero);
 }
