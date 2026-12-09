@@ -482,15 +482,19 @@ class ControlEscolarController extends Controller
     }
 
     /**
-     * Deja en los datos solo lo del turno de la cuenta (alumnos, horarios por clave "Turno-grado-grupo").
+     * Deja en los datos solo lo del turno de la cuenta (alumnos y, al GUARDAR, horarios por clave "Turno-grado-grupo").
      * Orientadores y permisos se dejan completos: son del plantel, no de un turno.
+     * Al LEER ($recortarHorarios = false) los horarios de los dos turnos se conservan: así cada Encargado ve al instante
+     * los grupos y horarios que el otro asignó a un orientador. Escribir en el otro turno sigue bloqueado.
      */
-    private function limitarEstado(array $d, string $turno): array
+    private function limitarEstado(array $d, string $turno, bool $recortarHorarios = true): array
     {
         $d['alumnos'] = array_values(array_filter($d['alumnos'] ?? [], fn ($a) => $this->turnoDe($a['turno'] ?? null) === $turno));
 
-        $h = (array) ($d['horarios'] ?? []);
-        $d['horarios'] = (object) array_filter($h, fn ($v, $k) => str_starts_with((string) $k, $turno . '-'), ARRAY_FILTER_USE_BOTH);
+        if ($recortarHorarios) {
+            $h = (array) ($d['horarios'] ?? []);
+            $d['horarios'] = (object) array_filter($h, fn ($v, $k) => str_starts_with((string) $k, $turno . '-'), ARRAY_FILTER_USE_BOTH);
+        }
 
         return $d;
     }
@@ -943,7 +947,7 @@ class ControlEscolarController extends Controller
 
         return [
             'etag'  => '"' . $huella . '"',
-            'datos' => $limite === null ? $datos : $this->limitarEstado($datos, $limite),
+            'datos' => $limite === null ? $datos : $this->limitarEstado($datos, $limite, false),
         ];
     }
 
@@ -961,7 +965,7 @@ class ControlEscolarController extends Controller
             return $g['gz'];
         }
 
-        $datos = $this->limitarEstado($this->estadoActual($huellas['base'], $huellas['total'] . '-q2'), $turno);
+        $datos = $this->limitarEstado($this->estadoActual($huellas['base'], $huellas['total'] . '-q2'), $turno, false);
         $gz = gzencode((string) json_encode($datos, JSON_INVALID_UTF8_SUBSTITUTE), 4);
         Cache::put($clave, ['h' => $huella, 'gz' => $gz], 600);
 
