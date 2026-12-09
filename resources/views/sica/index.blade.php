@@ -4165,11 +4165,11 @@ function renderComparativaGrado() {
  const caja = $('#bloque-cmp-grado'), cv = document.getElementById('grafica-cmp-grado');
  if (chartCmpGrado) { try { chartCmpGrado.destroy(); } catch (e) {} chartCmpGrado = null; }
  if (!gradoSeleccionado || !cv || !window.Chart) { caja.addClass('d-none'); return; }
- const periodo = $('#sel-periodo-stats').val() || 'hoy', lista = statsPorGrupo(gradoSeleccionado, periodo).filter(g => g.alumnos);
+ const periodo = $('#sel-periodo-stats').val() || 'hoy', lista = statsPorGrupo(gradoSeleccionado, periodo);   // los 4 grupos del grado (en el vespertino solo los que tienen alumnos)
  if (!lista.length) { caja.removeClass('d-none'); $('#detalle-cmp-grado').text('Todavía no hay listas de alumnos de ' + nomGrado[gradoSeleccionado] + ' grado en el turno ' + turnoActivo + '.'); return; }
  const titulo = 'Comparativa de ' + nomGrado[gradoSeleccionado] + ' grado por grupo (%) - Turno ' + turnoActivo + ' - ' + tituloPeriodo(periodo, refStats());
  caja.removeClass('d-none');
- $('#detalle-cmp-grado').html(lista.map(g => 'Grupo ' + g.grupo + ': ' + g.alumnos + ' alumnos · Orientador(a): ' + esc(g.orientador)).join('<br>'));
+ $('#detalle-cmp-grado').html(lista.map(g => 'Grupo ' + g.grupo + ': ' + (g.alumnos ? g.alumnos + ' alumnos' : 'sin lista de alumnos todavía') + ' · Orientador(a): ' + esc(g.orientador)).join('<br>'));
  chartCmpGrado = new Chart(cv, {type:'bar', plugins:[pluginEtiquetasPct], data:{labels: lista.map(g => 'Grupo ' + g.grupo), datasets:[
   {label:'Asistencia (%)', data: lista.map(g => g.pAs), backgroundColor:COLORES_PCT[0]},
   {label:'Retardo entrada (%)', data: lista.map(g => g.pRe), backgroundColor:COLORES_PCT[1]},
