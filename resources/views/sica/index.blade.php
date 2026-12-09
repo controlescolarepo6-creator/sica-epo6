@@ -4945,7 +4945,7 @@ function abrirPanelPersonal() {
  if (!_vigilaPersonal) _vigilaPersonal = setInterval(() => { if (panelPersonalVisible() && !document.hidden) cargarReportePersonal(); }, 15000);   // asistencias nuevas sin recargar
 }
 function cargarPersonal() {
- return fetchT('/api/sica/personal', {headers: {'Accept': 'application/json'}}, 15000)
+ return fetchT('/api/sica/personal', {headers: {'Accept': 'application/json'}, cache: 'no-store'}, 15000)
   .then(r => r.ok ? r.json() : null).then(d => { if (d && d.ok) { personalLista = d.personal || []; renderPersonal(); } })
   .catch(() => {});
 }
@@ -4954,7 +4954,7 @@ function renderPersonal() {
  if (!caja.length) return;
  const lista = personalDelTurno(), sinCurp = lista.filter(p => !p.curp).length;
  if (!lista.some(p => p.id === personalSel)) personalSel = lista.length ? lista[0].id : '';
- if (_editPersonalId !== personalSel) cargarEdicionPersonal();   // solo al cambiar de persona o tras guardar: no pisa lo que se está escribiendo
+ if (_editPersonalId !== personalSel || !edicionPersonalSucia()) cargarEdicionPersonal();   // al cambiar de persona, tras guardar o tras acomodar los nombres; no pisa lo que se está escribiendo
  $('#sel-personal-cred').html(lista.length ? lista.map(p => '<option value="' + esc(p.id) + '">' + esc(p.nombre) + (p.curp ? '' : ' (sin CURP)') + '</option>').join('') : '<option value="">Sin personal</option>').val(personalSel);
  if (!lista.length) {
   caja.html('<span class="text-muted">Aún no hay personal no docente del turno ' + esc(turnoActivo) + '.</span>');
@@ -4997,9 +4997,12 @@ function guardarHorarioPersonal() {
 function elegirPersonalCred(id) { personalSel = String(id); $('#sel-personal-cred').val(personalSel); cargarEdicionPersonal(); pintarPreviewPersonal(); }
 /* ---- Editar los datos de la credencial (nombre y CURP): la vista previa cambia mientras escribes y "Guardar cambios" los deja en el servidor ---- */
 let _editPersonalId = '', _tPrevEdicion = null;
+let _editCargado = {n: '', c: ''};   // lo último que se puso en las casillas de edición (para saber si ya se escribió algo encima)
+const edicionPersonalSucia = () => $('#edit-nombre-personal').val() !== _editCargado.n || $('#edit-curp-personal').val() !== _editCargado.c;
 function cargarEdicionPersonal() {
  const p = personalLista.find(x => x.id === personalSel);
  _editPersonalId = p ? p.id : '';
+ _editCargado = {n: p ? p.nombre : '', c: p ? (p.curp || '') : ''};
  $('#edit-nombre-personal').val(p ? p.nombre : '').prop('disabled', !p);
  $('#edit-curp-personal').val(p ? (p.curp || '') : '').prop('disabled', !p);
  $('#btn-guardar-personal').prop('disabled', !p);
