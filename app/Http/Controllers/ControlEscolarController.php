@@ -57,7 +57,7 @@ class ControlEscolarController extends Controller
             'eliminar_alumno'      => $this->eliminarAlumno($validado['datos']),
             'eliminar_lista_grupo' => $this->eliminarListaGrupo($validado['datos']),
             'eliminar_listas_grupos' => $this->eliminarListasGrupos($validado['datos']),
-            'guardar_orientadores' => $this->guardarSoloOrientadores($this->turnoLimite !== null ? $this->limitarEstado($validado['datos'], $this->turnoLimite) : $validado['datos']),
+            'guardar_orientadores' => $this->guardarSoloOrientadores($this->datosOrientadoresDelTurno($validado['datos'])),
             'eliminar_orientador'  => $this->eliminarOrientador($validado['datos']),
             default                => response()->json(['ok' => false, 'mensaje' => 'Acción no reconocida'], 400),
         };
@@ -1313,6 +1313,16 @@ class ControlEscolarController extends Controller
     }
 
     /** Guarda solo orientadores y grupos (rápido): así aparecen en la pantalla de inicio aunque lo demás falle o tarde */
+    /** Encargado de turno: de los horarios solo se guardan los de su turno (siempre como arreglo, no como objeto) */
+    private function datosOrientadoresDelTurno(array $db): array
+    {
+        if ($this->turnoLimite !== null) {
+            $db['horarios'] = (array) $this->limitarEstado($db, $this->turnoLimite)['horarios'];
+        }
+
+        return $db;
+    }
+
     private function guardarSoloOrientadores(array $db): JsonResponse
     {
         // Orientadores: tanto el Secretario como los Encargados pueden asignarles grupos de ambos turnos
