@@ -35,6 +35,53 @@ class PersonalController extends Controller
         return $h * 60 + $m;
     }
 
+    /**
+     * "Nombre(s) Apellido1 Apellido2" -> "Apellido1 Apellido2 Nombre(s)" (como las credenciales de los alumnos).
+     * Reconoce apellidos compuestos con de, del, de la, los, y, van, von, san... ("Juan de la Cruz Pérez" -> "de la Cruz Pérez Juan").
+     * Con dos palabras solo hay un apellido ("Ana López" -> "López Ana"). Si trae menos de dos palabras no cambia.
+     */
+    public static function apellidosPrimero(string $nombre): string
+    {
+        $t = preg_split('/\s+/u', trim($nombre), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        if (count($t) < 2) {
+            return $nombre;
+        }
+        $particulas = ['de', 'del', 'la', 'las', 'los', 'y', 'e', 'van', 'von', 'san', 'santa', 'mc', 'mac'];
+        $i = count($t);
+        for ($k = count($t) >= 3 ? 2 : 1; $k > 0; $k--) {
+            $i--;
+            while ($i > 1 && in_array(mb_strtolower($t[$i - 1]), $particulas, true)) {
+                $i--;
+            }
+        }
+        $i = max(1, $i);
+
+        return implode(' ', array_merge(array_slice($t, $i), array_slice($t, 0, $i)));
+    }
+
+    /** Acomoda por apellidos a todo el personal del turno (botón "Acomodar por apellidos"). Si dos nombres quedarían iguales, se deja el original. */
+    public function acomodar(Request $request): JsonResponse
+    {
+        $d = $request->validate(['turno' => 'nullable|in:Matutino,Vespertino']);
+        $turno = $this->turnoPermitido($request, $d['turno'] ?? null);
+        $cambiados = $omitidos = 0;
+
+        foreach (PersonalNoDocente::where('turno', $turno)->orderBy('nombre')->get() as $p) {
+            $nuevo = self::apellidosPrimero($p->nombre);
+            if ($nuevo === $p->nombre) {
+                continue;
+            }
+            if (PersonalNoDocente::where('nombre', $nuevo)->where('turno', $turno)->where('id', '!=', $p->id)->exists()) {
+                $omitidos++;
+                continue;
+            }
+            $p->update(['nombre' => $nuevo]);
+            $cambiados++;
+        }
+
+        return response()->json(['ok' => true, 'cambiados' => $cambiados, 'omitidos' => $omitidos]);
+    }
+
     private function turnoPermitido(Request $request, ?string $pedido): string
     {
         $limite = $request->user()->turnoLimitado();
@@ -68,7 +115,9 @@ class PersonalController extends Controller
             'nombres'          => 'nullable|array|max:500',   // formato anterior: solo nombres
             'nombres.*'        => 'nullable|string|max:150',
             'turno'            => 'nullable|in:Matutino,Vespertino',
+            'acomodar'         => 'nullable|boolean',   // true = los nombres vienen como "Nombre Apellidos": se guardan por apellidos
         ]);
+        $acomodar = (bool) ($d['acomodar'] ?? false);
 
         $filas = [];
         foreach ($d['personal'] ?? [] as $p) {
@@ -94,6 +143,9 @@ class PersonalController extends Controller
 
             if ($nombre === '') {
                 continue;
+            }
+            if ($acomodar) {
+                $nombre = self::apellidosPrimero($nombre);
             }
 
             if ($curp !== '' && (strlen($curp) !== self::CURP_LARGO || !preg_match('/^[A-Z0-9Ñ&]+$/u', $curp))) {

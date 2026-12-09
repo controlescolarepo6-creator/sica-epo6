@@ -509,6 +509,7 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
    <div class="col-md-8"><label class="form-label small">Archivo (.xlsx/.xls/.csv/.pdf) con dos columnas: <b>Nombre completo</b> y <b>CURP</b>. Se darán de alta en el turno elegido (si la CURP ya existe, se actualiza esa persona).</label><input type="file" id="archivo-personal" class="form-control form-control-sm" accept=".xlsx,.xls,.csv,.pdf"></div>
    <div class="col-md-4"><button onclick="subirPersonal()" class="btn btn-vinotinto btn-sm w-100 py-2 fw-semibold">Subir Personal</button></div>
   </div>
+  <div class="form-check small mb-2"><input class="form-check-input" type="checkbox" id="personal-acomodar"><label class="form-check-label" for="personal-acomodar">Los nombres del archivo vienen como <b>Nombre + Apellidos</b>: acomodarlos por apellidos al subirlos. (Si ya vienen con los apellidos primero, déjalo sin marcar y no se mueven.)</label></div>
   <div id="resumen-personal" class="small text-muted"></div>
   <div id="rechazados-personal" class="small text-danger mt-1"></div>
   <div id="lista-personal-actual" class="small mt-2"></div>
@@ -4056,7 +4057,7 @@ function diasConClase(alumnos, dias) {
  const hoyF = hoy();
  return dias.filter(f => { const d = new Date(f + 'T12:00:00').getDay(); return f <= hoyF && d !== 0 && d !== 6 && alumnos.some(a => a.reg && a.reg[f] && (a.reg[f].entrada || a.reg[f].salida)); });
 }
-const pct1 = (n, base) => base ? Math.round(n * 1000 / base) / 10 : 0;   // porcentaje con un decimal
+const pct1 = (n, base) => base ? Math.round(n * 100 / base) : 0;   // porcentaje redondeado al entero (sin decimales)
 function statsGrados(periodo) {
  periodo = periodo || 'hoy';
  const dias = diasDePeriodo(periodo, refStats());
@@ -4936,10 +4937,11 @@ function renderPersonal() {
  if (!lista.length) {
   caja.html('<span class="text-muted">Aún no hay personal no docente del turno ' + esc(turnoActivo) + '.</span>');
  } else {
-  const filas = lista.map(p => '<tr><td>' + esc(p.nombre) + '</td><td class="col-curp-personal">' + (p.curp ? '<span class="curp-personal">' + esc(p.curp) + '</span>' : '<span class="badge bg-warning text-dark">Sin CURP</span>') + '</td>' +
+  const filas = lista.map(p => '<tr><td>' + esc(p.nombre) + '</td><td class="col-curp-personal">' + (p.curp ? '<code>' + esc(p.curp) + '</code>' : '<span class="badge bg-warning text-dark">Sin CURP</span>') + '</td>' +
    '<td class="text-center text-nowrap"><button type="button" data-p="' + esc(p.id) + '" onclick="eliminarPersonal(this.dataset.p)" class="btn btn-outline-danger btn-sm px-3">Eliminar</button></td></tr>').join('');
   caja.html('<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"><div class="fw-semibold">' + lista.length + ' persona(s) del turno ' + esc(turnoActivo) + (sinCurp ? ' · ' + sinCurp + ' sin CURP (su credencial no llevará QR)' : '') + '</div>' +
-   '<button type="button" onclick="eliminarTodoPersonal()" class="btn btn-danger btn-sm py-1 px-3 fw-semibold">Eliminar todos del turno</button></div>' +
+   '<div class="d-flex flex-wrap gap-2"><button type="button" onclick="acomodarPersonal()" class="btn btn-outline-dark btn-sm py-1 px-3 fw-semibold" title="Pasa los apellidos al inicio del nombre, como en las credenciales de los alumnos">Acomodar por apellidos</button>' +
+   '<button type="button" onclick="eliminarTodoPersonal()" class="btn btn-danger btn-sm py-1 px-3 fw-semibold">Eliminar todos del turno</button></div></div>' +
    '<div class="table-responsive border rounded-3 bg-white" style="max-height:320px;overflow:auto"><table class="table table-sm table-striped align-middle mb-0 small tabla-personal"><thead class="table-dark"><tr><th>Nombre</th><th class="col-curp-personal">CURP</th><th class="text-center">Acción</th></tr></thead><tbody>' + filas + '</tbody></table></div>');
  }
  if (panelPersonalVisible()) { pintarPreviewPersonal(); cargarReportePersonal(); }
@@ -5033,7 +5035,7 @@ function subirPersonal() {
   if (!lista.length) { alert('El archivo no trae personal. Pon el nombre completo y la CURP en cada renglón.'); return; }
   const sin = lista.filter(x => !x.curp).length;
   if (!confirm('¿Dar de alta ' + lista.length + ' persona(s) de personal no docente en el turno ' + turnoActivo + '?' + (sin ? '\n' + sin + ' no traen CURP (no tendrán código QR hasta que las subas con su CURP).' : ''))) return;
-  llamarPersonal('/api/sica/personal', 'POST', {personal: lista, turno: turnoActivo}).then(d => {
+  llamarPersonal('/api/sica/personal', 'POST', {personal: lista, turno: turnoActivo, acomodar: $('#personal-acomodar').prop('checked')}).then(d => {
    if (!d.ok) { alert(d.mensaje || 'No se pudo guardar la lista.'); return; }
    const rech = d.rechazados || [];
    $('#resumen-personal').text('Nuevos: ' + d.nuevos + '. Actualizados: ' + (d.actualizados || 0) + '. Ya existían: ' + d.existentes + (rech.length ? '. Sin guardar: ' + rech.length + '.' : '.'));
@@ -5042,6 +5044,17 @@ function subirPersonal() {
    cargarPersonal();
   }).catch(() => alert('No se pudo guardar la lista. Revisa tu conexión e inténtalo de nuevo.'));
  }, msg => alert(msg));
+}
+/* Pasa los apellidos al inicio de cada nombre del turno ("Ana López Ruiz" -> "López Ruiz Ana"). Solo úsalo si la lista aún está como Nombre + Apellidos. */
+function acomodarPersonal() {
+ const lista = personalDelTurno();
+ if (!lista.length) { alert('No hay personal no docente en el turno ' + turnoActivo + '.'); return; }
+ if (!confirm('¿Acomodar por apellidos a las ' + lista.length + ' persona(s) del turno ' + turnoActivo + '?\n\nEjemplo: "Ana López Ruiz" pasa a "López Ruiz Ana". Úsalo solo si los nombres aún están como Nombre + Apellidos; si ya llevan los apellidos primero, cancela para que no se muevan.')) return;
+ llamarPersonal('/api/sica/personal/apellidos', 'PUT', {turno: turnoActivo}).then(d => {
+  if (!d.ok) { alert(d.mensaje || 'No se pudo acomodar la lista.'); return; }
+  $('#resumen-personal').text('Acomodados por apellidos: ' + (d.cambiados || 0) + (d.omitidos ? '. Sin cambiar (quedaría un nombre repetido): ' + d.omitidos : '') + '.');
+  cargarPersonal();
+ }).catch(() => alert('No se pudo acomodar. Revisa tu conexión.'));
 }
 function eliminarPersonal(id) {
  const p = personalLista.find(x => x.id === id);
