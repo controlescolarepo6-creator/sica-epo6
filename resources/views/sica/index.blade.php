@@ -232,6 +232,7 @@ body.modo-movil #bloque-camara-orientador .btn{width:100%;margin-bottom:.5rem}
 /* Varios escaneos a la vez: cada lectura es su propia tarjeta; la más reciente arriba y se conservan las últimas */
 .res-item{padding:.45rem .7rem;margin-bottom:.4rem;border-radius:.3rem;border-left:6px solid #6c757d;background:#f1f3f5;color:#343a40;font-size:1.05rem;font-weight:700;line-height:1.4;overflow-wrap:anywhere}
 .res-item.res-ok{border-left-color:#0b6b3a;background:#e8f5ee;color:#0b6b3a}
+.res-item.res-ya{border-left-color:#0b5ed7;background:#e7f0ff;color:#0a3d91}   /* ya estaba registrado: aviso amistoso, no es error */
 .res-item.res-ret,.res-item.res-err{border-left-color:#b00020;background:#fdecee;color:#b00020}
 .res-item.res-pend{opacity:.85;font-weight:600}
 .res-item:nth-child(n+2){opacity:.8;font-size:.95rem}
@@ -3453,8 +3454,8 @@ function nuevaTarjetaResultado(el, txt) {
 }
 function pintarTarjetaResultado(it, r) {
  // Verde = registrado. Rojo = error o, ya con entrada y salida, retardo (los minutos van dentro del mismo mensaje).
- it.removeClass('res-pend res-ok res-ret res-err').addClass(!r.ok ? 'res-err' : (r.retardo ? 'res-ret' : 'res-ok')).text(r.msg);
- if (r.ok && r.modo) decirVoz(fraseDeVoz(r.modo));   // "Bienvenido" / "Hasta mañana" / "Hasta el lunes"
+ it.removeClass('res-pend res-ok res-ret res-err res-ya').addClass(!r.ok ? 'res-err' : (r.yaRegistrado ? 'res-ya' : (r.retardo ? 'res-ret' : 'res-ok'))).text(r.msg);
+ if (r.ok && r.modo) decirVoz(fraseDeVoz(r.modo) + (r.yaRegistrado ? ', ya estás registrado' : ''));   // "Bienvenido" / "Hasta mañana" / "Hasta el lunes"
  if (navigator.vibrate) navigator.vibrate(r.ok ? (r.retardo ? [120,70,120] : 150) : [100,60,100]);
 }
 const ultimosQR = new Map();   // credencial -> hora de la última lectura (cada credencial se vigila por separado: A, B, A no se confunden)
@@ -3492,11 +3493,19 @@ function horarioAuto(a) {
  if (e === null || s === null || s <= e) return MOV_AUTO.defecto[a.turno] || MOV_AUTO.defecto.Matutino;
  return [e, s];
 }
+/* Alguien que vuelve a pasar su credencial ya registrada NO es un error: se le da el mismo saludo ("Bienvenido" / "Hasta mañana")
+   y se le dice que ya quedó registrado, para que no la pase otra vez. No se guarda nada nuevo. tipo: 'Entrada', 'Salida' o 'Completo' (ya tiene las dos). */
+function resultadoYaRegistrado(nombre, tipo, hora, horaSalida) {
+ const modo = tipo === 'Entrada' ? 'Entrada' : 'Salida', saludo = fraseDeVoz(modo);
+ const cola = tipo === 'Completo' ? 'tu entrada (' + h12(hora) + ') y tu salida (' + h12(horaSalida) + ') de hoy ya están registradas. No necesitas registrar nada más.'
+  : 'ya registraste tu ' + tipo.toLowerCase() + ' hoy (' + h12(hora) + '). No necesitas volver a registrarla.';
+ return {ok:true, yaRegistrado:true, modo: modo, msg: saludo + ' ' + nombre + ' · ' + cola};
+}
 function resolverMovimiento(a, r) {
  const [e, s] = horarioAuto(a), ahora = toMin(horaAhora());
- if (r.entrada && r.salida) return {error: a.nombre + ': ya tiene entrada (' + h12(r.entrada) + ') y salida (' + h12(r.salida) + ') de hoy'};
+ if (r.entrada && r.salida) return {ya: resultadoYaRegistrado(a.nombre, 'Completo', r.entrada, r.salida)};
  if (r.entrada) {
-  if (ahora < Math.max(s - MOV_AUTO.salidaAntes, Math.floor((e + s) / 2))) return {error: a.nombre + ': la entrada ya estaba registrada (' + h12(r.entrada) + ')'};
+  if (ahora < Math.max(s - MOV_AUTO.salidaAntes, Math.floor((e + s) / 2))) return {ya: resultadoYaRegistrado(a.nombre, 'Entrada', r.entrada)};
   return {modo: 'Salida'};
  }
  // Sin entrada: es ENTRADA hasta que llegue la hora de salida del grupo (aunque ya pasaron la hora de entrada y su tolerancia: solo lleva retardo); desde la hora de salida es SALIDA
@@ -3508,15 +3517,15 @@ function aplicarRegistro(a, modo, sinEntradaOk) {
  let auto = false;
  if (modo === 'Auto') {
   const d = resolverMovimiento(a, r);
-  if (d.error) return {ok:false, msg:d.error};
+  if (d.ya) return d.ya;
   modo = d.modo; auto = true;
  }
  if (modo === 'Entrada') {
- if (r.entrada) return {ok:false, msg:a.nombre + ': la entrada ya estaba registrada (' + h12(r.entrada) + ')'};
+ if (r.entrada) return resultadoYaRegistrado(a.nombre, 'Entrada', r.entrada);
  r.entrada = horaAhora();
  } else {
  if (!r.entrada && !auto && !sinEntradaOk) return {ok:false, msg:a.nombre + ': no tiene entrada registrada hoy'};   // en automático sí se permite (salió sin haber escaneado la entrada)
- if (r.salida) return {ok:false, msg:a.nombre + ': la salida ya estaba registrada (' + h12(r.salida) + ')'};
+ if (r.salida) return resultadoYaRegistrado(a.nombre, 'Salida', r.salida);
  r.salida = horaAhora();
  }
  // Cada escaneo entra a la cola: se envía al servidor ya (o en cuanto vuelva el internet) y aparece en todos los equipos
@@ -3578,7 +3587,13 @@ function registrarDesconocido(curp, modo) {
    return {ok:true, modo: d.modo || modo, retardo: esP ? (tarde ? 'Retardo' : null) : textoRetardoFinal(mEnt, mSal), msg:detalleRegistro(d.modo || modo, al, d.hora || horaAhora(), tarde ? 'Retardo de entrada' : '') + (esP ? '' : parRetardoFinal(mEnt, mSal))};
   }
   if (r.status === 404) return {ok:false, msg:'QR no reconocido: ' + curp};
-  if (r.status === 409) return {ok:false, msg:(d && d.mensaje) || 'Ya estaba registrado.'};
+  if (r.status === 409) {   // el servidor avisa que ya estaba registrado: se muestra igual que en este equipo (saludo + "ya registrado")
+   const t = String((d && d.mensaje) || ''), hh = x => /^\d{1,2}:\d{2}$/.test(x) ? h12(x) : x;
+   let m = t.match(/^(.*): la (entrada|salida) ya estaba registrada \((.+)\)$/), c = t.match(/^(.*): ya tiene entrada \((.+)\) y salida \((.+)\) de hoy$/);
+   if (m) return resultadoYaRegistrado(m[1], m[2] === 'entrada' ? 'Entrada' : 'Salida', m[3]);
+   if (c) return resultadoYaRegistrado(c[1], 'Completo', c[2], c[3]);
+   return {ok:false, msg: t || 'Ya estaba registrado.'};
+  }
   if (r.status === 401) { sesionExpirada(); return {ok:false, msg:'Tu sesión expiró. Inicia sesión de nuevo.'}; }
   if (r.status === 403) return {ok:false, msg:(d && d.mensaje) || 'No tienes permiso para registrar.'};
   if (r.status === 419) { refrescarCsrf(); return {ok:false, msg:'Escanea de nuevo (se renovó la sesión).'}; }
