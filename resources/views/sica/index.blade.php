@@ -2173,7 +2173,7 @@ function cambiarTurnoSecretario(t) {
  pintarSelectorTurnoSecretario();
 }
 function elegirTurnoInicio(t) {
- try { const iv = document.getElementById('intro-video'); if (iv && iv.preload !== 'auto') { iv.preload = 'auto'; iv.load(); } } catch (e) {}
+ try { prepararIntro(); } catch (e) {}
  turnoMarcado = turnoActivo = turnoCred = t;
  try { sessionStorage.setItem('sica_turno', t); localStorage.setItem('sica_turno', t); } catch (e) {}
  // Se limpia lo que hubiera quedado seleccionado del otro turno
@@ -2185,11 +2185,22 @@ function elegirTurnoInicio(t) {
  $('#aviso-elige-turno').addClass('d-none');
  pintarTurnoElegido();
 }
+/* Video de bienvenida: WebM con fondo transparente (solo el murciélago). Safari/iPhone no soportan esa transparencia: usan el MP4 con fondo blanco. */
+function prepararIntro() {
+ const vid = document.getElementById('intro-video'), caja = document.getElementById('intro-murcielago');
+ if (!vid || !caja || vid.getAttribute('src')) return;
+ const ua = navigator.userAgent;
+ const safari = /iPad|iPhone|iPod/.test(ua) || (/Safari/.test(ua) && !/Chrome|Chromium|Android|CriOS|FxiOS|Edg/.test(ua));
+ vid.src = safari ? vid.dataset.mp4 : vid.dataset.webm;
+ caja.style.background = safari ? '#fdfdfd' : 'transparent';
+ vid.preload = 'auto'; vid.load();
+}
 function entrarBienvenida() {
  if (!turnoMarcado) { $('#aviso-elige-turno').removeClass('d-none'); return; }
  const caja = document.getElementById('intro-murcielago'), vid = document.getElementById('intro-video');
  if (!caja || !vid || !caja.classList.contains('d-none')) { if (!caja || !vid) mostrarSeccion('vista-login'); return; }
  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) { mostrarSeccion('vista-login'); return; }
+ try { prepararIntro(); } catch (e) {}
  let fin = false, seguro = null;
  const terminar = () => {
   if (fin) return; fin = true; clearTimeout(seguro);
@@ -5598,12 +5609,12 @@ $(function () {
 </script>
 <!-- Video de bienvenida (murciélago): se ve al pulsar BIENVENIDO y, al terminar, aparece el inicio de sesión -->
 <style>
-#intro-murcielago{position:fixed;inset:0;z-index:3000;background:#000;display:flex;align-items:center;justify-content:center;cursor:pointer}
+#intro-murcielago{position:fixed;inset:0;z-index:3000;background:transparent;display:flex;align-items:center;justify-content:center;cursor:pointer}
 #intro-murcielago video{width:100%;height:100%;object-fit:contain}
-#intro-murcielago .intro-saltar{position:absolute;right:1rem;bottom:calc(1rem + env(safe-area-inset-bottom,0px));color:#fff;opacity:.7;font-size:.85rem;background:rgba(0,0,0,.4);padding:.25rem .75rem;border-radius:2rem}
+#intro-murcielago .intro-saltar{position:absolute;right:1rem;bottom:calc(1rem + env(safe-area-inset-bottom,0px));color:#333;font-size:.85rem;background:rgba(255,255,255,.75);padding:.25rem .75rem;border-radius:2rem}
 </style>
 <div id="intro-murcielago" class="d-none" aria-hidden="true">
- <video id="intro-video" src="{{ asset('img/murcielago_epo6_.mp4') }}" preload="none" playsinline></video>
+ <video id="intro-video" data-webm="{{ asset('img/murcielago_epo6_.webm') }}" data-mp4="{{ asset('img/murcielago_epo6_.mp4') }}" preload="none" playsinline></video>
  <span class="intro-saltar">Toca para saltar</span>
 </div>
 </body>
