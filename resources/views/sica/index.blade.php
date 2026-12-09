@@ -2072,8 +2072,7 @@ let oriEditando = null;   // {id, filas:[{turno, grado, grupo}]}
 function editarOrientador(id) {
  if (rolActivo !== 'control') { alert('Solo Control Escolar puede editar orientadores.'); return; }
  if (oriEditando && oriEditando.id === id) { oriEditando = null; renderListaOrientadores(); return; }
- const filas = Object.entries(db.horarios).filter(([k, v]) => v.orientadorId === id).map(([k]) => { const c = parseClave(k); return {turno: c.turno, grado: Number(c.grado), grupo: Number(c.grupo)}; })
-  .filter(f => !turnoSesion || f.turno === turnoSesion);   // el Encargado solo ve y cambia los grupos de su turno
+ const filas = Object.entries(db.horarios).filter(([k, v]) => v.orientadorId === id).map(([k]) => { const c = parseClave(k); return {turno: c.turno, grado: Number(c.grado), grupo: Number(c.grupo)}; });
  oriEditando = {id: id, filas: filas.length ? filas : [{turno: turnoActivo, grado: 1, grupo: 1}]};
  renderListaOrientadores();
 }
@@ -2081,7 +2080,7 @@ function htmlEditorOrientador(e) {
  const opt = (vals, sel, txt) => vals.map(v => '<option value="' + v + '"' + (v === sel ? ' selected' : '') + '>' + (txt ? txt(v) : v) + '</option>').join('');
  const filas = e.filas.map((f, i) =>
   '<div class="d-flex gap-2 align-items-center mb-2">' +
-  '<select class="form-select form-select-sm" style="max-width:140px" onchange="oriEditando.filas[' + i + '].turno=this.value">' + opt(turnoSesion ? [turnoSesion] : ['Matutino', 'Vespertino'], f.turno) + '</select>' +
+  '<select class="form-select form-select-sm" style="max-width:140px" onchange="oriEditando.filas[' + i + '].turno=this.value">' + opt(['Matutino', 'Vespertino'], f.turno) + '</select>' +
   '<select class="form-select form-select-sm" style="max-width:120px" onchange="oriEditando.filas[' + i + '].grado=Number(this.value)">' + opt([1, 2, 3], f.grado, v => v + '° grado') + '</select>' +
   '<select class="form-select form-select-sm" style="max-width:120px" onchange="oriEditando.filas[' + i + '].grupo=Number(this.value)">' + opt([1, 2, 3, 4], f.grupo, v => 'Grupo ' + v) + '</select>' +
   '<button type="button" class="btn btn-outline-danger btn-sm btn-icono" title="Quitar este grupo" aria-label="Quitar este grupo" onclick="oriEditando.filas.splice(' + i + ',1); renderListaOrientadores()">&times;</button></div>').join('');
@@ -2100,7 +2099,7 @@ function guardarGruposOrientador() {
  nuevas.forEach(k => { const h = db.horarios[k]; if (h && h.orientadorId && h.orientadorId !== id) { const otro = db.orientadores.find(x => x.id === h.orientadorId), c = parseClave(k); quitan.push(c.grado + '° grado, grupo ' + c.grupo + ' (' + c.turno + ') — hoy de ' + (otro ? otro.nombre : 'otro orientador(a)')); } });
  if (quitan.length && !confirm('Estos grupos ya tienen otro orientador(a) y pasarán a ' + o.nombre + ':\n' + quitan.join('\n') + '\n¿Continuar?')) return;
  if (!quitan.length && !confirm('¿Guardar los grupos de ' + o.nombre + '?\n' + (nuevas.length ? nuevas.map(k => { const c = parseClave(k); return '- ' + c.grado + '° grado, grupo ' + c.grupo + ' (' + c.turno + ')'; }).join('\n') : 'Quedará sin ningún grupo asignado.'))) return;
- Object.keys(db.horarios).forEach(k => { if (db.horarios[k].orientadorId === id && !nuevas.includes(k) && (!turnoSesion || parseClave(k).turno === turnoSesion)) db.horarios[k].orientadorId = ''; });   // el Encargado no toca los grupos del otro turno
+ Object.keys(db.horarios).forEach(k => { if (db.horarios[k].orientadorId === id && !nuevas.includes(k) ) db.horarios[k].orientadorId = ''; });
  nuevas.forEach(k => { const h = db.horarios[k] || {entrada: '', salida: '', orientadorId: ''}; h.orientadorId = id; db.horarios[k] = h; });
  oriEditando = null;
  guardarOrientadoresServidor(); renderListaOrientadores();refrescarHorarioForm(); renderTabla();

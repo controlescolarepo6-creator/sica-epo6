@@ -1310,10 +1310,7 @@ class ControlEscolarController extends Controller
     /** Guarda solo orientadores y grupos (rápido): así aparecen en la pantalla de inicio aunque lo demás falle o tarde */
     private function guardarSoloOrientadores(array $db): JsonResponse
     {
-        // Encargado de un turno: puede asignar y editar orientadores, pero solo los grupos y horarios de SU turno (lo de otro turno se ignora)
-        if ($this->turnoLimite !== null) {
-            $db['horarios'] = (array) $this->limitarEstado(['horarios' => $db['horarios'] ?? []], $this->turnoLimite)['horarios'];
-        }
+        // Orientadores: tanto el Secretario como los Encargados pueden asignarles grupos de ambos turnos
         DB::transaction(function () use ($db) {
             $mapa = $this->guardarOrientadores($db['orientadores'] ?? []);
             $this->guardarHorarios($db['horarios'] ?? [], $mapa);
