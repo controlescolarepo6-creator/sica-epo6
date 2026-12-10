@@ -10,6 +10,7 @@ use App\Models\Orientador;
 use App\Models\Permiso;
 use App\Support\ArchivoSeguro;
 use App\Support\MovimientoAutomatico;
+use App\Support\Respaldo;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -1391,6 +1392,71 @@ class ControlEscolarController extends Controller
         }
 
         return response()->json(['ok' => true, 'borrados' => $borrados]);
+    }
+
+    /**
+     * FIN DE CICLO ESCOLAR: borra de forma definitiva los alumnos egresados de los grupos elegidos (y todas sus asistencias).
+     * Sus QR dejan de funcionar porque el alumno ya no existe. Antes de borrar se hace un respaldo completo:
+     * con Google Drive configurado debe subirse bien; sin Drive, quien lo hace debe haber descargado antes el respaldo.
+     * Cada Encargado solo puede hacerlo con su turno; el Secretario Escolar, con los dos.
+     */
+    public function cerrarCiclo(Request $request): JsonResponse
+    {
+        @set_time_limit(280);
+        @ignore_user_abort(true);
+        $this->turnoLimite = $request->user()?->turnoLimitado();   // Encargado: solo su turno (igual que en sync)
+
+        $datos = [
+            'grupos'        => (array) $request->input('grupos', []),
+            'configuracion' => (bool) $request->input('configuracion', false),
+        ];
+
+        $frase = mb_strtoupper(trim((string) $request->input('confirmacion', '')));
+        if ($frase !== 'BORRAR EGRESADOS') {
+            return response()->json(['ok' => false, 'mensaje' => 'Para confirmar escribe exactamente BORRAR EGRESADOS.'], 422);
+        }
+
+        // Se revisa todo ANTES del respaldo y del borrado: que haya grupos válidos y que sean de turnos que esta cuenta puede tocar
+        $validos = 0;
+        foreach (array_slice($datos['grupos'], 0, 24) as $g) {
+            $grado = (int) ($g['grado'] ?? 0);
+            $n     = (int) ($g['grupo'] ?? 0);
+            $turno = (($g['turno'] ?? '') === 'Vespertino') ? 'Vespertino' : 'Matutino';
+            if ($grado >= 1 && $grado <= 3 && $n >= 1 && $n <= 4) {
+                $validos++;
+                if (!$this->puedeTurno($turno)) {
+                    return $this->respuestaOtroTurno();
+                }
+            }
+        }
+        if ($validos === 0) {
+            return response()->json(['ok' => false, 'mensaje' => 'No se indicó ningún grupo válido.'], 422);
+        }
+
+        // Respaldo previo obligatorio
+        $respaldo = Respaldo::nocturno(true);
+        if (empty($respaldo['ok'])) {
+            return response()->json(['ok' => false, 'mensaje' => 'No se borró nada: no se pudo hacer el respaldo previo (' . ($respaldo['error'] ?? 'motivo desconocido') . ').'], 500);
+        }
+        if (empty($respaldo['drive']) && !$request->boolean('respaldoDescargado')) {
+            return response()->json(['ok' => false, 'mensaje' => 'No se borró nada: Google Drive no está configurado, así que primero descarga el respaldo con el botón «Descargar respaldo».'], 422);
+        }
+
+        $r = $this->eliminarListasGrupos($datos);
+        $this->olvidarMarcas();
+
+        $salida = $r->getData(true);
+        if (!empty($salida['ok'])) {
+            \Illuminate\Support\Facades\Log::info('Cierre de ciclo escolar', [
+                'usuario'  => $request->user()?->email,
+                'borrados' => $salida['borrados'] ?? 0,
+                'grupos'   => $salida['grupos'] ?? 0,
+                'respaldo' => $respaldo['nombre'] ?? null,
+            ]);
+            $salida['respaldo'] = ['nombre' => $respaldo['nombre'] ?? null, 'drive' => !empty($respaldo['drive']), 'enlace' => $respaldo['enlace'] ?? null];
+        }
+
+        return response()->json($salida, $r->getStatusCode());
     }
 
     /**

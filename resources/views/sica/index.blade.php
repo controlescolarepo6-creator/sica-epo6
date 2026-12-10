@@ -822,6 +822,36 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <button type="button" onclick="borrarGruposCargados(true)" class="btn btn-danger btn-sm py-2 px-3 fw-semibold">Borrar todos los grupos del turno</button>
  </div>
  </div>
+  <!-- SOLO CONTROL ESCOLAR: respaldos de la base de datos -->
+ <div id="bloque-respaldos" class="p-3 bg-light rounded-4 border shadow-sm mb-4 d-none">
+ <h6 class="fw-bold mb-1" style="color:#800020">Respaldos de la base de datos</h6>
+ <div class="small text-muted mb-2">Cada noche (2:00 a. m.) se guarda una copia completa en Google Drive. También puedes descargarla tú cuando quieras.</div>
+ <div id="resp-estado" class="small mb-2 text-muted">Consultando…</div>
+ <div class="d-flex flex-wrap gap-2">
+ <button type="button" id="btn-resp-descargar" onclick="descargarRespaldo()" class="btn btn-outline-dark btn-sm py-2 px-3 fw-semibold">Descargar respaldo ahora</button>
+ <button type="button" id="btn-resp-drive" onclick="respaldarEnDriveAhora()" class="btn btn-outline-success btn-sm py-2 px-3 fw-semibold" disabled>Respaldar en Drive ahora</button>
+ <a id="enlace-resp-drive" href="#" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm py-2 px-3 d-none">Abrir carpeta de Drive</a>
+ </div>
+ </div>
+  <!-- SOLO CONTROL ESCOLAR: fin de ciclo, borrar definitivamente a los egresados (3.er grado) -->
+ <div id="bloque-ciclo" class="p-3 bg-light rounded-4 border border-danger-subtle shadow-sm mb-4 d-none">
+ <h6 class="fw-bold mb-1" style="color:#800020">Fin de ciclo escolar: borrar egresados</h6>
+ <div class="small text-muted mb-2">Borra <b>de forma definitiva</b> a los alumnos de 3.er grado (egresados) y todas sus asistencias. Sus QR dejan de funcionar y sus datos ya no se guardan. Antes se hace un respaldo completo automáticamente.</div>
+ <div id="ciclo-lista" class="small mb-2"></div>
+ <div class="form-check small mb-2">
+ <input class="form-check-input" type="checkbox" id="ciclo-config" checked>
+ <label class="form-check-label" for="ciclo-config">Quitar también el horario y el orientador(a) de esos grupos</label>
+ </div>
+ <div class="d-flex flex-wrap gap-2 mb-2">
+ <button type="button" onclick="descargarRespaldo()" class="btn btn-outline-dark btn-sm py-2 px-3 fw-semibold">1. Descargar respaldo antes de borrar</button>
+ <span id="ciclo-respaldo-ok" class="small text-success align-self-center d-none">✓ Respaldo descargado</span>
+ </div>
+ <div class="row g-2 align-items-end">
+ <div class="col-md-6"><label class="form-label small mb-1" for="ciclo-frase">2. Para confirmar escribe <b>BORRAR EGRESADOS</b></label><input type="text" id="ciclo-frase" class="form-control form-control-sm" autocomplete="off" oninput="renderCiclo()"></div>
+ <div class="col-md-6"><button type="button" id="btn-ciclo-borrar" onclick="cerrarCicloEscolar()" class="btn btn-danger btn-sm py-2 px-3 fw-semibold w-100" disabled>Borrar egresados definitivamente</button></div>
+ </div>
+ <div id="ciclo-msg" class="small mt-2"></div>
+ </div>
  <!-- SOLO CONTROL ESCOLAR: dar de alta a los orientadores (con su grado, grupo y turno) -->
  <div id="bloque-orientadores-control" class="p-3 bg-light rounded-4 border shadow-sm mb-4 d-none">
  <h6 class="fw-bold mb-2" style="color:#800020">Subir Lista de Orientadores</h6>
@@ -3778,7 +3808,8 @@ function configurarPanelOrientador() {
  if (c) cargarPersonal();
  $('#bloque-listas-orientador').toggleClass('d-none', !c);
  $('#bloque-grupos-cargados').toggleClass('d-none', !c);
- if (c) renderGruposCargados();
+ $('#bloque-respaldos, #bloque-ciclo').toggleClass('d-none', !c);
+ if (c) { renderGruposCargados(); cargarEstadoRespaldo(); }
  $('#bloque-horario-control').toggleClass('d-none', !c);
  $('#bloque-visualizar-grupo').toggleClass('d-none', o);
  $('#bloque-comparativas').toggleClass('d-none', !o);   // solo el Orientador ve aquí las gráficas de SUS grupos; Director y Subdirector las ven en la pestaña Control Escolar (ambos turnos)
@@ -3985,6 +4016,7 @@ function renderGruposCargados() {
  const html = !lista.length ? '<span class="text-muted">Aún no hay grupos con alumnos.</span>' :
   '<summary>Ver grupos cargados (' + lista.length + ')</summary><div class="ori-lista">' + filas + '</div>';
  if (html !== _grpHtml) { _grpHtml = html; caja.html(lista.length ? '<details class="ori-desplegable"' + (abierta ? ' open' : '') + '>' + html + '</details>' : html); }
+ renderCiclo();
  $('#btn-grp-borrar-sel').prop('disabled', !_grpSel.size).text(_grpSel.size ? 'Borrar seleccionados (' + _grpSel.size + ')' : 'Borrar seleccionados');
 }
 function grpMarcar(k, on) { if (on) _grpSel.add(k); else _grpSel.delete(k); renderGruposCargados(); }
@@ -4033,6 +4065,109 @@ function borrarGruposCargados(todos) {
   refrescarTrasBorrar();
   alert('No se pudieron borrar los grupos en el servidor. Revisa tu conexión e inténtalo de nuevo.');
  });
+}
+/* ---- Respaldos y fin de ciclo (solo Control Escolar) ---- */
+let _cicloSel = null, _cicloHtml = '', _cicloRespaldoDescargado = false;
+const fmtPeso = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+function cargarEstadoRespaldo() {
+ if (rolActivo !== 'control') return;
+ fetch('/api/sica/respaldo/estado', {headers: {'Accept': 'application/json'}}).then(r => r.ok ? r.json() : null).then(d => {
+  if (!d) return;
+  const u = d.ultimo || {}, caja = $('#resp-estado');
+  $('#btn-resp-drive').prop('disabled', !d.drive).attr('title', d.drive ? '' : 'Google Drive no está configurado (ver RESPALDOS.md)');
+  $('#enlace-resp-drive').toggleClass('d-none', !d.carpeta).attr('href', d.carpeta || '#');
+  let t;
+  if (!u.fecha) t = 'Todavía no se ha hecho ningún respaldo.';
+  else if (u.ok) t = '✓ Último respaldo: ' + fechaCorta(u.fecha) + ' · ' + fmtPeso(u.bytes || 0) + (u.drive ? ' · guardado en Google Drive' : ' · SOLO en el servidor (no está en Drive)');
+  else t = '⚠ El último respaldo falló (' + fechaCorta(u.fecha) + '): ' + (u.error || 'motivo desconocido');
+  if (!d.drive) t += ' — Google Drive no está configurado: ver RESPALDOS.md.';
+  caja.removeClass('text-muted text-success text-danger').addClass(u.ok && u.drive ? 'text-success' : (u.fecha && !u.ok ? 'text-danger' : 'text-muted')).text(t);
+ }).catch(() => {});
+}
+function descargarRespaldo() {
+ if (rolActivo !== 'control') return;
+ const caja = $('#resp-estado');
+ caja.removeClass('text-success text-danger').addClass('text-muted').text('Preparando el respaldo…');
+ fetchT('/api/sica/respaldo/descargar', {headers: {'Accept': 'application/gzip'}}, 240000).then(r => {
+  if (!r.ok) return r.json().catch(() => ({})).then(d => Promise.reject(d.mensaje || d.message || ('error ' + r.status)));
+  const cd = r.headers.get('Content-Disposition') || '', m = /filename="?([^";]+)"?/.exec(cd);
+  return r.blob().then(b => ({b: b, nombre: m ? m[1] : 'sica-respaldo.json.gz'}));
+ }).then(x => {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(x.b); a.download = x.nombre;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  _cicloRespaldoDescargado = true; $('#ciclo-respaldo-ok').removeClass('d-none');
+  caja.removeClass('text-muted text-danger').addClass('text-success').text('✓ Respaldo descargado (' + x.nombre + ', ' + fmtPeso(x.b.size) + '). Guárdalo en un lugar seguro.');
+  renderCiclo();
+ }).catch(e => {
+  const t = typeof e === 'string' ? e : 'No hubo conexión con el servidor o tardó demasiado.';
+  caja.removeClass('text-muted text-success').addClass('text-danger').text('No se pudo descargar el respaldo: ' + t);
+ });
+}
+function respaldarEnDriveAhora() {
+ if (rolActivo !== 'control') return;
+ const caja = $('#resp-estado'), cab = {'Accept': 'application/json', 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') || ''};
+ caja.removeClass('text-success text-danger').addClass('text-muted').text('Haciendo el respaldo y subiéndolo a Drive…');
+ $('#btn-resp-drive').prop('disabled', true);
+ fetchT('/api/sica/respaldo/ahora', {method: 'POST', headers: cab}, 300000)
+  .then(r => r.json().catch(() => ({})).then(d => ({ok: r.ok && d.ok === true, d: d})))
+  .catch(() => ({ok: false, d: {mensaje: 'No hubo respuesta del servidor (tardó demasiado).'}}))
+  .then(res => { if (!res.ok) caja.removeClass('text-muted text-success').addClass('text-danger').text('El respaldo falló: ' + (res.d.mensaje || 'motivo desconocido')); cargarEstadoRespaldo(); });
+}
+function gruposEgresados() {
+ const m = new Map();
+ (db.alumnos || []).filter(a => Number(a.grado) === 3).forEach(a => {
+  const k = claveGrupo(a.grado, a.grupo, a.turno);
+  if (!m.has(k)) m.set(k, {k: k, grado: 3, grupo: Number(a.grupo), turno: a.turno, n: 0});
+  m.get(k).n++;
+ });
+ return Array.from(m.values()).sort((a, b) => (a.turno === b.turno ? 0 : a.turno === 'Matutino' ? -1 : 1) || a.grupo - b.grupo);
+}
+function cicloMarcar(k, on) { if (!_cicloSel) _cicloSel = new Set(); if (on) _cicloSel.add(k); else _cicloSel.delete(k); renderCiclo(); }
+function renderCiclo() {
+ const caja = $('#ciclo-lista');
+ if (!caja.length || rolActivo !== 'control') return;
+ const lista = gruposEgresados();
+ if (_cicloSel === null) _cicloSel = new Set(lista.map(g => g.k));   // al empezar, todos los de 3.er grado vienen marcados
+ const vivos = new Set(lista.map(g => g.k));
+ _cicloSel.forEach(k => { if (!vivos.has(k)) _cicloSel.delete(k); });
+ const html = !lista.length ? '<span class="text-muted">No hay alumnos de 3.er grado cargados.</span>' :
+  lista.map(g => '<label class="d-flex align-items-center gap-2 mb-1" style="cursor:pointer"><input type="checkbox" class="form-check-input mt-0" data-k="' + esc(g.k) + '" ' + (_cicloSel.has(g.k) ? 'checked ' : '') + 'onchange="cicloMarcar(this.dataset.k,this.checked)">' +
+   '<span><b>3.° grado, grupo ' + g.grupo + '</b> <span class="text-muted">(' + esc(g.turno) + ')</span> · ' + g.n + (g.n === 1 ? ' alumno' : ' alumnos') + '</span></label>').join('');
+ if (html !== _cicloHtml) { _cicloHtml = html; caja.html(html); }
+ const frase = String($('#ciclo-frase').val() || '').trim().toUpperCase() === 'BORRAR EGRESADOS';
+ $('#btn-ciclo-borrar').prop('disabled', !(_cicloSel.size && frase));
+ $('#ciclo-respaldo-ok').toggleClass('d-none', !_cicloRespaldoDescargado);
+}
+function cerrarCicloEscolar() {
+ if (rolActivo !== 'control') { alert('Solo Control Escolar puede cerrar el ciclo.'); return; }
+ const lista = gruposEgresados().filter(g => _cicloSel && _cicloSel.has(g.k));
+ const frase = String($('#ciclo-frase').val() || '').trim().toUpperCase(), msg = $('#ciclo-msg');
+ if (!lista.length) { alert('Marca al menos un grupo.'); return; }
+ if (frase !== 'BORRAR EGRESADOS') { alert('Escribe exactamente BORRAR EGRESADOS para confirmar.'); return; }
+ const nAlum = lista.reduce((t, g) => t + g.n, 0), config = $('#ciclo-config').prop('checked');
+ if (!confirm('Se borrarán DEFINITIVAMENTE ' + nAlum + ' alumno(s) de ' + lista.length + ' grupo(s) de 3.er grado y todas sus asistencias.\n\nSus QR dejarán de funcionar. Esta acción no se puede deshacer (solo se podrá recuperar con el respaldo).\n\n¿Continuar?')) return;
+ const btn = $('#btn-ciclo-borrar').prop('disabled', true).text('Respaldando y borrando…');
+ msg.removeClass('text-danger text-success').addClass('text-muted').text('Haciendo el respaldo y borrando… no cierres esta página.');
+ const cab = {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') || ''};
+ fetchT('/api/sica/ciclo/cerrar', {method: 'POST', headers: cab, body: JSON.stringify({
+  grupos: lista.map(g => ({grado: g.grado, grupo: g.grupo, turno: g.turno})), configuracion: config, confirmacion: frase, respaldoDescargado: _cicloRespaldoDescargado
+ })}, 300000)
+  .then(r => r.json().catch(() => ({})).then(d => ({ok: r.ok && d.ok === true, d: d})))
+  .catch(() => ({ok: false, d: {mensaje: 'No hubo respuesta del servidor. No se sabe si se borró: revisa la lista de grupos antes de repetirlo.'}}))
+  .then(res => {
+   btn.text('Borrar egresados definitivamente');
+   if (!res.ok) { msg.removeClass('text-muted text-success').addClass('text-danger').text(res.d.mensaje || res.d.message || 'No se pudo borrar.'); renderCiclo(); return; }
+   const claves = new Set(lista.map(g => g.k)), ids = new Set();
+   db.alumnos = db.alumnos.filter(a => { const x = claves.has(claveGrupo(a.grado, a.grupo, a.turno)); if (x) ids.add(a.id); return !x; });
+   if (config) claves.forEach(k => { delete db.horarios[k]; });
+   localStorage.setItem(LS, JSON.stringify(db));
+   ids.forEach(id => _firmasGuardadas.delete(id));
+   _cicloSel = null; _cicloHtml = ''; _cicloRespaldoDescargado = false; $('#ciclo-frase').val('');
+   refrescarTrasBorrar();
+   const rp = res.d.respaldo || {};
+   msg.removeClass('text-muted text-danger').addClass('text-success').text('Listo: se borraron ' + (res.d.borrados || 0) + ' alumno(s) y sus asistencias. Respaldo previo: ' + (rp.nombre || '') + (rp.drive ? ' (guardado en Google Drive).' : ' (el que descargaste).'));
+   cargarEstadoRespaldo();
+  });
 }
 /* Descargas de archivos reales (Excel y PDF) */
 /* Colores de las listas descargadas: retardo en rojo, sin registro en ámbar */
