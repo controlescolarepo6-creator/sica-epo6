@@ -68,6 +68,21 @@ Route::middleware('auth')->group(function () {
         ->middleware('sica:control')
         ->name('sica.plantilla.lista');
 
+    // Lista de plantillas subidas por lado: verlas, ponerlas en uso o quitarlas
+    Route::get('/api/sica/plantilla-oficial/{turno}/{lado}/lib/{id}', [ControlEscolarController::class, 'verLibreria'])
+        ->where('id', '[A-Za-z0-9]+')
+        ->middleware('sica:control')
+        ->name('sica.plantilla.lib.ver');
+
+    Route::post('/api/sica/plantilla-oficial/{turno}/{lado}/usar', [ControlEscolarController::class, 'usarPlantilla'])
+        ->middleware(['sica:control', 'pulso:p'])
+        ->name('sica.plantilla.usar');
+
+    Route::delete('/api/sica/plantilla-oficial/{turno}/{lado}/lib/{id}', [ControlEscolarController::class, 'eliminarDeLibreria'])
+        ->where('id', '[A-Za-z0-9]+')
+        ->middleware(['sica:control', 'pulso:p'])
+        ->name('sica.plantilla.lib.borrar');
+
     Route::delete('/api/sica/plantilla-oficial/{turno}/{lado}', [ControlEscolarController::class, 'borrarPlantillaOficial'])
         ->middleware(['sica:control', 'pulso:p'])
         ->name('sica.plantilla.borrar');

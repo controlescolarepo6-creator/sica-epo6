@@ -591,6 +591,11 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <canvas id="prev-plantilla-oficial-frente" class="preview-credencial" width="380" height="240" style="display:none"></canvas>
  </div>
  <div id="msg-prev-plantilla-frente" class="small text-muted text-center mt-1"></div>
+ <div class="input-group input-group-sm mt-2" title="Elige una plantilla para verla; pulsa «Usar» para aplicarla a las credenciales">
+  <select id="sel-plantilla-frente" class="form-select" aria-label="Plantillas de frente" onchange="verPlantillaSeleccionada('frente')"></select>
+  <button id="btn-usar-frente" class="btn btn-outline-success" type="button" onclick="usarPlantillaSeleccionada('frente')" disabled>Usar</button>
+  <button id="btn-del-frente" class="btn btn-outline-danger" type="button" onclick="eliminarPlantillaSeleccionada('frente')" disabled>Eliminar</button>
+ </div>
  </div>
  <div class="col-md-6">
  <label class="form-label small">Reverso (Word .docx o PDF)</label>
@@ -602,6 +607,11 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <canvas id="prev-plantilla-oficial-reverso" class="preview-credencial" width="380" height="240" style="display:none"></canvas>
  </div>
  <div id="msg-prev-plantilla-reverso" class="small text-muted text-center mt-1"></div>
+ <div class="input-group input-group-sm mt-2" title="Elige una plantilla para verla; pulsa «Usar» para aplicarla a las credenciales">
+  <select id="sel-plantilla-reverso" class="form-select" aria-label="Plantillas de reverso" onchange="verPlantillaSeleccionada('reverso')"></select>
+  <button id="btn-usar-reverso" class="btn btn-outline-success" type="button" onclick="usarPlantillaSeleccionada('reverso')" disabled>Usar</button>
+  <button id="btn-del-reverso" class="btn btn-outline-danger" type="button" onclick="eliminarPlantillaSeleccionada('reverso')" disabled>Eliminar</button>
+ </div>
  <div class="form-check small mt-2"><input class="form-check-input" type="checkbox" id="plantilla-ambos-turnos" checked><label class="form-check-label" for="plantilla-ambos-turnos">Usar este reverso en los dos turnos</label></div>
  </div>
  </div>
@@ -609,12 +619,7 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <button id="btn-restaurar-plantilla" class="btn btn-outline-dark btn-sm" onclick="restaurarPlantillaOficial()">
  Restaurar plantilla original
  </button>
- {{-- Lista de plantillas anteriores del turno elegido: se selecciona una y se elimina (solo aparecen las que ya tienen una nueva en uso) --}}
- <div class="input-group input-group-sm" style="max-width:430px" title="Borra para siempre el archivo anterior (solo si ya subiste uno nuevo)">
- <select id="sel-plantilla-anterior" class="form-select" aria-label="Plantilla anterior a eliminar"></select>
- <button id="btn-eliminar-anterior" class="btn btn-outline-danger" onclick="eliminarPlantillaAnterior()">Eliminar</button>
- </div>
- </div>
+  </div>
  <div id="resumen-plantilla-oficial" class="mt-2 small fw-semibold"></div>
  </div>
 
@@ -4530,6 +4535,7 @@ function refrescarPreviewPlantillaOficial(dibujarOculto) {
  ['frente','reverso'].forEach(l => {
   const cv = document.getElementById('prev-plantilla-oficial-' + l);
   if (!cv) return;
+  if (cv._hojeando) return;   // se está viendo otra plantilla de la lista: no se pisa hasta que se aplique o se vuelva a la que está en uso
   const m = plantillasDefault[t] && plantillasDefault[t][l];
   const msg = $('#msg-prev-plantilla-' + l);
   if (m && window.SicaDocx) {
@@ -4568,17 +4574,17 @@ function revisarOriginales() {
    .catch(() => {})                         // sin internet: no se sabe, se deja como estaba
  )).then(actualizarBotonesPlantilla);
 }
-/* Plantillas que se subieron al servidor (nombre del archivo y fecha): salen en la lista junto a las originales */
-let subidasPlantilla = {};   // 'Turno-lado' -> {nombre, fecha, hayOriginal}
+/* Plantillas de cada lado: la original y las que se subieron (nombre y fecha). Se elige una para verla y se pulsa «Usar» para aplicarla. */
+let libPlantillas = {};   // 'Turno-lado' -> {activa: null (original) | 'actual' | id, items: [{id, nombre, fecha}], hayOriginal}
 function cargarListaPlantillas() {
  if (rolActivo !== 'control') return Promise.resolve();
  return fetch('/api/sica/plantilla-oficial/lista', {headers: {'Accept': 'application/json'}})
   .then(r => r.ok ? r.json() : null)
   .then(d => {
    if (!d || !d.plantillas) return;
-   subidasPlantilla = {};
-   d.plantillas.forEach(p => { subidasPlantilla[p.turno + '-' + p.lado] = p; });
-   actualizarBotonesPlantilla();
+   libPlantillas = {};
+   d.plantillas.forEach(p => { libPlantillas[p.turno + '-' + p.lado] = p; });
+   pintarListasPlantilla();
   }).catch(() => {});   // sin conexión: se deja la lista como estaba
 }
 const fechaCorta = iso => { try { return new Date(iso).toLocaleString('es-MX', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'}); } catch (e) { return ''; } };
@@ -4587,21 +4593,101 @@ const ladosAnteriores = t => ['frente', 'reverso'].filter(l => origenPlantilla[t
 function actualizarBotonesPlantilla() {
  const t = turnoCred || 'Matutino', lados = ['frente', 'reverso'];
  const hayOriginal = lados.some(l => existeOriginal[ARCHIVOS_PLANTILLA[t][l]] !== false);
- const anteriores = ladosAnteriores(t), subidas = lados.filter(l => subidasPlantilla[t + '-' + l]), hayAnterior = anteriores.length > 0 || subidas.length > 0;
  $('#btn-restaurar-plantilla').prop('disabled', !hayOriginal)
   .attr('title', hayOriginal ? '' : 'La plantilla original ya fue eliminada, no se puede restaurar.');
- // Lista de plantillas anteriores: se conserva lo que estaba seleccionado si sigue disponible
- const sel = $('#sel-plantilla-anterior'), previa = sel.val();
- const op = (v, txt) => '<option value="' + v + '">' + esc(txt) + '</option>';
- sel.html(
-  op('', hayAnterior ? 'Selecciona la plantilla anterior…' : 'No hay plantilla anterior para eliminar') +
-  subidas.map(l => { const p = subidasPlantilla[t + '-' + l];
-   return op('subida-' + l, (l === 'frente' ? 'Frente' : 'Reverso') + ' subido: ' + (p.nombre || 'archivo sin nombre') + (p.fecha ? ' (' + fechaCorta(p.fecha) + ')' : '') + ' · en uso'); }).join('') +
-  anteriores.map(l => op(l, (l === 'frente' ? 'Frente' : 'Reverso') + ' original (' + ARCHIVOS_PLANTILLA[t][l] + ')')).join('') +
-  (anteriores.length > 1 ? op('todas', 'Frente y reverso') : '')
- ).val(sel.find('option[value="' + previa + '"]').length ? previa : '');
- sel.add('#btn-eliminar-anterior').prop('disabled', !hayAnterior)
-  .attr('title', hayAnterior ? 'Elige un archivo de la lista y pulsa Eliminar.' : 'Aparecen aquí las plantillas que subas y los Word originales mientras existan.');
+ pintarListasPlantilla();
+}
+/* Las dos listas (frente y reverso): original + plantillas subidas; la que está en uso lleva «· en uso» */
+function pintarListasPlantilla() {
+ const t = turnoCred || 'Matutino';
+ ['frente', 'reverso'].forEach(l => {
+  const sel = $('#sel-plantilla-' + l);
+  if (!sel.length) return;
+  const el = sel[0], d = libPlantillas[t + '-' + l], orig = ARCHIVOS_PLANTILLA[t][l];
+  const hayOrig = existeOriginal[orig] !== false;
+  const activa = d ? d.activa : (origenPlantilla[t + '-' + l] === 'servidor' ? 'actual' : null);   // null = la original
+  const enUso = activa === null ? 'original' : activa;
+  if (el._turno !== t) { el._turno = t; el._hojeando = false; }   // al cambiar de turno se empieza de nuevo
+  const op = (v, txt) => '<option value="' + esc(v) + '">' + esc(txt) + '</option>';
+  let h = '';
+  if (hayOrig) h += op('original', 'Original (' + orig + ')' + (enUso === 'original' ? ' · en uso' : ''));
+  ((d && d.items) || []).slice().reverse().forEach(p => {
+   h += op(p.id, (p.nombre || 'archivo sin nombre') + (p.fecha ? ' (' + fechaCorta(p.fecha) + ')' : '') + (enUso === p.id ? ' · en uso' : ''));
+  });
+  if (!h) h = op('', 'No hay plantillas');
+  const previa = sel.val();
+  if (el._htmlOpc !== h) { el._htmlOpc = h; sel.html(h); }   // solo si cambió: así la lista abierta no se cierra sola
+  const conservar = el._hojeando && sel.find('option[value="' + previa + '"]').length;
+  sel.val(conservar ? previa : (sel.find('option[value="' + enUso + '"]').length ? enUso : sel.find('option:first').val()));
+  el._enUso = enUso;
+  const elegido = sel.val();
+  if (!conservar) el._hojeando = false;
+  $('#btn-usar-' + l).prop('disabled', !elegido || elegido === enUso);
+  // La original solo se elimina cuando ya hay una nueva en uso; las subidas siempre (si hay a qué volver)
+  $('#btn-del-' + l).prop('disabled', !elegido || (elegido === 'original' && !ladosAnteriores(t).includes(l)));
+ });
+}
+/* Al elegir en la lista: vista previa de esa plantilla (todavía no se aplica) */
+function verPlantillaSeleccionada(l) {
+ const t = turnoCred || 'Matutino', sel = $('#sel-plantilla-' + l), el = sel[0], v = sel.val();
+ const cv = document.getElementById('prev-plantilla-oficial-' + l), msg = $('#msg-prev-plantilla-' + l);
+ if (!el || !cv) return;
+ el._hojeando = v !== el._enUso; cv._hojeando = el._hojeando;
+ pintarListasPlantilla();
+ if (!el._hojeando) { cv._sicaModelo = null; refrescarPreviewPlantillaOficial(true); return; }   // volvió a la que está en uso
+ const url = v === 'original' ? BASE_PLANTILLAS + ARCHIVOS_PLANTILLA[t][l] : '/api/sica/plantilla-oficial/' + t + '/' + l + '/lib/' + v;
+ const pedido = cv._pedido = (cv._pedido || 0) + 1;
+ msg.removeClass('text-danger').addClass('text-muted').text('Cargando vista previa…');
+ (window.SICA_DOCX_LISTO || window.SICA_LIBS_LISTAS || Promise.resolve()).then(() => leerPlantilla(url)).then(m => {
+  if (cv._pedido !== pedido) return;   // ya eligió otra
+  SicaDocx.dibujar(cv, m, null, {ancho: 900}); cv._sicaModelo = m; cv._sicaCacheUrl = null;
+  $(cv).show(); igualarAlturaPreviews();
+  msg.text('Vista previa: todavía no se usa. Pulsa «Usar» para aplicarla a las credenciales.');
+ }).catch(() => { if (cv._pedido === pedido) msg.removeClass('text-muted').addClass('text-danger').text('No se pudo abrir esa plantilla.'); });
+}
+/* Aplica la plantilla elegida (queda en uso en todos los equipos) */
+function usarPlantillaSeleccionada(l) {
+ if (rolActivo !== 'control') return;
+ const t = turnoCred || 'Matutino', sel = $('#sel-plantilla-' + l), el = sel[0], id = sel.val(), caja = $('#resumen-plantilla-oficial');
+ if (!id || id === el._enUso) return;
+ const cab = {'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') || ''};
+ caja.removeClass('text-success text-danger').addClass('text-muted').text('Aplicando la plantilla…');
+ _ignorarPlantillasHasta = Date.now() + 2500;   // este equipo ya se actualiza solo
+ fetch('/api/sica/plantilla-oficial/' + t + '/' + l + '/usar', {method: 'POST', headers: cab, body: JSON.stringify({id: id})})
+  .then(r => r.json().catch(() => ({})).then(d => ({ok: r.ok && d.ok === true, mensaje: d.mensaje || d.message || ('error ' + r.status)})))
+  .catch(() => ({ok: false, mensaje: 'No hubo conexión con el servidor.'}))
+  .then(res => {
+   if (!res.ok) { caja.removeClass('text-muted text-success').addClass('text-danger').text(res.mensaje); alert(res.mensaje); return; }
+   const cv = document.getElementById('prev-plantilla-oficial-' + l);
+   el._hojeando = false; if (cv) { cv._hojeando = false; cv._sicaModelo = null; }
+   plantillasDefault[t][l] = null; delete origenPlantilla[t + '-' + l]; delete errorPlantilla[t + '-' + l];
+   cargarPlantillasDefault(true);   // vuelve a leer lo que quedó en uso y actualiza la lista
+   caja.removeClass('text-muted text-danger').addClass('text-success').text('Listo: ahora se usa la plantilla elegida (' + l + ', turno ' + t + ').');
+  });
+}
+/* Elimina la plantilla elegida: una subida se quita de la lista (si estaba en uso, vuelve la original); la original solo si ya hay otra en uso */
+function eliminarPlantillaSeleccionada(l) {
+ if (rolActivo !== 'control') return;
+ const t = turnoCred || 'Matutino', sel = $('#sel-plantilla-' + l), el = sel[0], id = sel.val(), caja = $('#resumen-plantilla-oficial');
+ if (!id) return;
+ if (id === 'original') { eliminarPlantillaAnterior(l); return; }
+ const d = libPlantillas[t + '-' + l] || {items: []}, p = d.items.find(x => x.id === id), enUso = id === el._enUso;
+ if (enUso && d.hayOriginal === false) { alert('No se puede eliminar la plantilla que está en uso: no hay otra a la que volver. Sube o elige otra primero.'); return; }
+ if (!confirm('¿Eliminar la plantilla ' + (p && p.nombre ? '«' + p.nombre + '»' : 'elegida') + ' (' + l + ', turno ' + t + ')?' + (enUso ? '\n\nEs la que está en uso: se volverá a usar la original.' : '') + '\nEsta acción no se puede deshacer.')) return;
+ const cab = {'Accept': 'application/json', 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') || ''};
+ caja.removeClass('text-success text-danger').addClass('text-muted').text('Eliminando…');
+ _ignorarPlantillasHasta = Date.now() + 2500;
+ fetch('/api/sica/plantilla-oficial/' + t + '/' + l + '/lib/' + id, {method: 'DELETE', headers: cab})
+  .then(r => r.json().catch(() => ({})).then(x => ({ok: r.ok && x.ok === true, mensaje: x.mensaje || x.message || ('error ' + r.status)})))
+  .catch(() => ({ok: false, mensaje: 'No hubo conexión con el servidor.'}))
+  .then(res => {
+   if (!res.ok) { caja.removeClass('text-muted text-success').addClass('text-danger').text(res.mensaje); alert(res.mensaje); return; }
+   const cv = document.getElementById('prev-plantilla-oficial-' + l);
+   el._hojeando = false; if (cv) { cv._hojeando = false; cv._sicaModelo = null; }
+   if (enUso) { plantillasDefault[t][l] = null; delete origenPlantilla[t + '-' + l]; }
+   cargarPlantillasDefault(true);
+   caja.removeClass('text-muted text-danger').addClass('text-success').text('Listo: se eliminó la plantilla' + (enUso ? ' y se volvió a la original.' : '.'));
+  });
 }
 /* ============ PLANTILLA OFICIAL EDITABLE (solo Control Escolar) ============
  Sube un Word (.docx) o un PDF nuevo para el turno elegido: se lee aquí mismo (vista previa y PDF al instante)
@@ -4694,32 +4780,10 @@ function restaurarPlantillaOficial() {
 }
 /* Elimina PARA SIEMPRE la plantilla anterior (el Word original del servidor) del turno elegido.
    Solo se puede cuando ya hay una plantilla nueva en uso; la nueva no se toca. */
-function eliminarPlantillaSubida(lado) {
- const t = turnoSesion || turnoCred || 'Matutino', caja = $('#resumen-plantilla-oficial'), p = subidasPlantilla[t + '-' + lado];
- if (!p) { alert('Esa plantilla ya no está en el servidor.'); cargarListaPlantillas(); return; }
- if (p.hayOriginal === false) { alert('No se puede eliminar: la plantilla original ya no existe y el sistema se quedaría sin plantilla. Sube otra y después elimina esta.'); return; }
- if (!confirm('¿Eliminar la plantilla subida (' + lado + ', turno ' + t + '): ' + (p.nombre || 'archivo sin nombre') + '?\n\nSe volverá a usar la plantilla original del turno.')) return;
- const cab = {'Accept':'application/json','X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') || ''};
- caja.removeClass('text-success text-danger').addClass('text-muted').text('Eliminando la plantilla subida…');
- _ignorarPlantillasHasta = Date.now() + 2500;
- fetch('/api/sica/plantilla-oficial/' + t + '/' + lado, {method: 'DELETE', headers: cab})
-  .then(r => r.json().catch(() => ({})).then(d => ({ok: r.ok && d.ok === true, mensaje: d.mensaje || d.message || ('error ' + r.status)})))
-  .catch(() => ({ok: false, mensaje: 'No hubo conexión con el servidor.'}))
-  .then(res => {
-   if (!res.ok) { caja.removeClass('text-muted text-success').addClass('text-danger').text(res.mensaje); alert(res.mensaje); return; }
-   delete subidasPlantilla[t + '-' + lado];
-   plantillasDefault[t][lado] = null; delete origenPlantilla[t + '-' + lado];
-   cargarPlantillasDefault(true);
-   actualizarBotonesPlantilla();
-   const txt = 'Se eliminó la plantilla subida (' + lado + ', turno ' + t + '). Ahora se usa la original.';
-   caja.removeClass('text-muted text-danger').addClass('text-success').text(txt); alert(txt);
-  });
-}
-function eliminarPlantillaAnterior() {
+function eliminarPlantillaAnterior(ladoElegido) {
  if (rolActivo !== 'control') { alert('Solo el Encargado de Control Escolar puede eliminar la plantilla anterior.'); return; }
- { const el = $('#sel-plantilla-anterior').val(); if (el === 'subida-frente' || el === 'subida-reverso') { eliminarPlantillaSubida(el.slice(7)); return; } }
  const t = turnoCred || 'Matutino', caja = $('#resumen-plantilla-oficial');
- const disponibles = ladosAnteriores(t), elegida = $('#sel-plantilla-anterior').val();
+ const disponibles = ladosAnteriores(t), elegida = ladoElegido || 'todas';
  const lados = elegida === 'todas' ? disponibles : disponibles.filter(l => l === elegida);
  if (disponibles.length && !lados.length) { alert('Selecciona en la lista cuál plantilla anterior quieres eliminar.'); return; }
  if (!lados.length) {

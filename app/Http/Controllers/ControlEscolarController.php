@@ -140,19 +140,35 @@ class ControlEscolarController extends Controller
         $ahora  = now();
 
         foreach ($turnos as $turno) {
-            // Se guarda o se reemplaza en un solo paso: ya no se lee de la base de datos la plantilla anterior (varios MB) solo para reemplazarla.
-            // (Un turno por vez: así cada guardado pesa lo mismo que antes y no se pasa del límite de tamaño del servidor)
+            // Si lo que estaba en uso se subió antes de existir la lista, se conserva en la lista (así no se pierde)
+            $this->archivarActual($turno, $lado);
+
+            $id = bin2hex(random_bytes(4));
+            // Un turno por vez y un archivo por consulta: así cada guardado pesa lo mismo que antes y no se pasa del límite de tamaño del servidor
+            // 1) la plantilla en uso (la que leen todas las pantallas)
             DB::table('ajustes')->upsert(
                 [['clave' => self::clavePlantilla($turno, $lado), 'valor' => $valor, 'created_at' => $ahora, 'updated_at' => $ahora]],
                 ['clave'],
                 ['valor', 'updated_at']
             );
-            // Nombre del archivo subido: así aparece en la lista de plantillas
             DB::table('ajustes')->upsert(
-                [['clave' => self::claveNombrePlantilla($turno, $lado), 'valor' => json_encode(['nombre' => $nombre], JSON_UNESCAPED_UNICODE), 'created_at' => $ahora, 'updated_at' => $ahora]],
+                [['clave' => self::claveNombrePlantilla($turno, $lado), 'valor' => json_encode(['nombre' => $nombre, 'id' => $id], JSON_UNESCAPED_UNICODE), 'created_at' => $ahora, 'updated_at' => $ahora]],
                 ['clave'],
                 ['valor', 'updated_at']
             );
+            // 2) la copia en la lista, para poder volver a elegirla después
+            DB::table('ajustes')->upsert(
+                [['clave' => self::claveLibArchivo($turno, $lado, $id), 'valor' => $valor, 'created_at' => $ahora, 'updated_at' => $ahora]],
+                ['clave'],
+                ['valor', 'updated_at']
+            );
+            $lista   = $this->leerLibreria($turno, $lado);
+            $lista[] = ['id' => $id, 'nombre' => $nombre, 'fecha' => $ahora->toIso8601String()];
+            while (count($lista) > 6) {   // máximo 6 por lado: se descartan las más viejas
+                $viejo = array_shift($lista);
+                Ajuste::where('clave', self::claveLibArchivo($turno, $lado, $viejo['id']))->delete();
+            }
+            $this->guardarLibreria($turno, $lado, $lista);
         }
         // Las plantillas anteriores eran imágenes (.png): ya no se usan
         Ajuste::whereIn('clave', array_map(fn ($t) => self::clavePlantillaImagenVieja($t, $lado), $turnos))->delete();
@@ -208,7 +224,7 @@ class ControlEscolarController extends Controller
         return response()->json(['ok' => true]);
     }
 
-    /** Plantillas que se subieron (nombre del archivo y fecha) de los turnos que la cuenta puede ver; sin traer los archivos */
+    /** Para cada turno y lado que la cuenta puede ver: cuál plantilla está en uso (null = la original) y las que se han subido */
     public function listaPlantillasSubidas(): JsonResponse
     {
         $limite = request()->user()?->turnoLimitado();
@@ -219,22 +235,161 @@ class ControlEscolarController extends Controller
                 continue;
             }
             foreach (['frente', 'reverso'] as $l) {
-                $meta = Ajuste::select('clave', 'updated_at')->find(self::clavePlantilla($t, $l));
-                if (!$meta) {
-                    continue;
+                $activa = $this->idActiva($t, $l);
+                $items  = $this->leerLibreria($t, $l);
+
+                if ($activa === 'actual') {   // se subió antes de existir la lista: aparece igual
+                    $meta   = Ajuste::select('clave', 'updated_at')->find(self::clavePlantilla($t, $l));
+                    $info   = json_decode((string) Ajuste::find(self::claveNombrePlantilla($t, $l))?->valor, true);
+                    $items[] = ['id' => 'actual', 'nombre' => is_array($info) ? ($info['nombre'] ?? null) : null, 'fecha' => $meta?->updated_at?->toIso8601String()];
                 }
-                $info = json_decode((string) Ajuste::find(self::claveNombrePlantilla($t, $l))?->valor, true);
+
                 $lista[] = [
                     'turno'       => $t,
                     'lado'        => $l,
-                    'nombre'      => is_array($info) ? ($info['nombre'] ?? null) : null,
-                    'fecha'       => $meta->updated_at?->toIso8601String(),
+                    'activa'      => $activa,
+                    'items'       => array_values($items),
                     'hayOriginal' => is_file(public_path('plantillas/' . self::PLANTILLAS_ORIGINALES[$t][$l])),
                 ];
             }
         }
 
         return response()->json(['ok' => true, 'plantillas' => $lista]);
+    }
+
+    /** Pone en uso una plantilla de la lista (o vuelve a la original con id "original") */
+    public function usarPlantilla(Request $request, string $turno, string $lado): JsonResponse
+    {
+        abort_unless(in_array($turno, ['Matutino', 'Vespertino'], true) && in_array($lado, ['frente', 'reverso'], true), 404);
+        abort_unless(in_array($request->user()?->turnoLimitado(), [null, $turno], true), 403, 'Tu cuenta solo puede cambiar las plantillas de su turno.');
+
+        $id = (string) $request->input('id', '');
+
+        if ($id === 'original') {
+            return $this->borrarPlantillaOficial($turno, $lado);   // la lista de subidas se conserva
+        }
+        if ($id === 'actual' || $id === $this->idActiva($turno, $lado)) {
+            return response()->json(['ok' => true]);
+        }
+
+        $item = collect($this->leerLibreria($turno, $lado))->firstWhere('id', $id);
+        $arch = $item ? Ajuste::find(self::claveLibArchivo($turno, $lado, $id)) : null;
+        if (!$arch || !$arch->valor) {
+            return response()->json(['ok' => false, 'mensaje' => 'Esa plantilla ya no está guardada en el servidor.'], 404);
+        }
+
+        $ahora = now();
+        DB::table('ajustes')->upsert(
+            [['clave' => self::clavePlantilla($turno, $lado), 'valor' => $arch->valor, 'created_at' => $ahora, 'updated_at' => $ahora]],
+            ['clave'],
+            ['valor', 'updated_at']
+        );
+        DB::table('ajustes')->upsert(
+            [['clave' => self::claveNombrePlantilla($turno, $lado), 'valor' => json_encode(['nombre' => $item['nombre'] ?? null, 'id' => $id], JSON_UNESCAPED_UNICODE), 'created_at' => $ahora, 'updated_at' => $ahora]],
+            ['clave'],
+            ['valor', 'updated_at']
+        );
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** Quita una plantilla de la lista. Si es la que está en uso, se vuelve a la original (que debe existir) */
+    public function eliminarDeLibreria(string $turno, string $lado, string $id): JsonResponse
+    {
+        abort_unless(in_array($turno, ['Matutino', 'Vespertino'], true) && in_array($lado, ['frente', 'reverso'], true), 404);
+        abort_unless(in_array(request()->user()?->turnoLimitado(), [null, $turno], true), 403, 'Tu cuenta solo puede cambiar las plantillas de su turno.');
+
+        if ($id === 'actual' || $id === $this->idActiva($turno, $lado)) {
+            $r = $this->borrarPlantillaOficial($turno, $lado);   // vuelve a la original; si no existe, no deja eliminarla
+            if (!($r->getData(true)['ok'] ?? false)) {
+                return $r;
+            }
+        }
+
+        $this->guardarLibreria($turno, $lado, array_values(array_filter($this->leerLibreria($turno, $lado), fn ($p) => ($p['id'] ?? '') !== $id)));
+        Ajuste::where('clave', self::claveLibArchivo($turno, $lado, $id))->delete();
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** Entrega el archivo de una plantilla de la lista (para verla en la vista previa antes de usarla) */
+    public function verLibreria(string $turno, string $lado, string $id)
+    {
+        abort_unless(in_array($turno, ['Matutino', 'Vespertino'], true) && in_array($lado, ['frente', 'reverso'], true), 404);
+        abort_unless(in_array(request()->user()?->turnoLimitado(), [null, $turno], true), 403);
+
+        $a = Ajuste::find($id === 'actual' ? self::clavePlantilla($turno, $lado) : self::claveLibArchivo($turno, $lado, $id));
+        abort_unless($a && $a->valor, 404);
+
+        $bytes = base64_decode($a->valor);
+
+        return response($bytes, 200, [
+            'Content-Type'  => str_starts_with($bytes, '%PDF-') ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'Cache-Control' => 'private, max-age=3600',
+        ]);
+    }
+
+    // ---- Lista de plantillas subidas (varias por lado) ----
+    private static function claveLibreria(string $turno, string $lado): string
+    {
+        return 'plantilla_lib_lista_' . strtolower($turno) . '_' . $lado;
+    }
+
+    private static function claveLibArchivo(string $turno, string $lado, string $id): string
+    {
+        return 'plantilla_lib_' . strtolower($turno) . '_' . $lado . '_' . preg_replace('/[^A-Za-z0-9]/', '', $id);
+    }
+
+    private function leerLibreria(string $turno, string $lado): array
+    {
+        $v = json_decode((string) Ajuste::find(self::claveLibreria($turno, $lado))?->valor, true);
+
+        return is_array($v) ? $v : [];
+    }
+
+    private function guardarLibreria(string $turno, string $lado, array $lista): void
+    {
+        $ahora = now();
+        DB::table('ajustes')->upsert(
+            [['clave' => self::claveLibreria($turno, $lado), 'valor' => json_encode(array_values($lista), JSON_UNESCAPED_UNICODE), 'created_at' => $ahora, 'updated_at' => $ahora]],
+            ['clave'],
+            ['valor', 'updated_at']
+        );
+    }
+
+    /** null = está en uso la original; "actual" = una subida antes de que existiera la lista; si no, el id de la de la lista */
+    private function idActiva(string $turno, string $lado): ?string
+    {
+        if (!Ajuste::select('clave')->find(self::clavePlantilla($turno, $lado))) {
+            return null;
+        }
+        $info = json_decode((string) Ajuste::find(self::claveNombrePlantilla($turno, $lado))?->valor, true);
+
+        return is_array($info) && !empty($info['id']) ? (string) $info['id'] : 'actual';
+    }
+
+    /** Antes de reemplazar la plantilla en uso, si no está en la lista (subida con la versión anterior), se guarda ahí */
+    private function archivarActual(string $turno, string $lado): void
+    {
+        if ($this->idActiva($turno, $lado) !== 'actual') {
+            return;
+        }
+        $a = Ajuste::find(self::clavePlantilla($turno, $lado));
+        if (!$a || !$a->valor) {
+            return;
+        }
+        $info = json_decode((string) Ajuste::find(self::claveNombrePlantilla($turno, $lado))?->valor, true);
+        $id   = bin2hex(random_bytes(4));
+        $ahora = now();
+
+        DB::table('ajustes')->upsert(
+            [['clave' => self::claveLibArchivo($turno, $lado, $id), 'valor' => $a->valor, 'created_at' => $ahora, 'updated_at' => $ahora]],
+            ['clave'],
+            ['valor', 'updated_at']
+        );
+        $lista   = $this->leerLibreria($turno, $lado);
+        $lista[] = ['id' => $id, 'nombre' => is_array($info) ? ($info['nombre'] ?? null) : null, 'fecha' => $a->updated_at?->toIso8601String()];
+        $this->guardarLibreria($turno, $lado, $lista);
     }
 
     /** Archivos de Word originales que vienen en public/plantillas (el reverso es el mismo para los dos turnos) */
