@@ -6,7 +6,7 @@
  * - /api y /auth NUNCA se guardan: siempre van al servidor (los datos viven en la base de datos).
  * Si cambias algo en /vendor, sube el número de VERSION para que los equipos descarguen la copia nueva.
  */
-const VERSION = 'sica-v40';
+const VERSION = 'sica-v41';
 const C_ESTATICOS = VERSION + '-estaticos';
 const C_PAGINAS = VERSION + '-paginas';
 
@@ -142,7 +142,7 @@ self.addEventListener('fetch', e => {
   // Imágenes y plantillas de Word (se pueden reemplazar): primero el servidor (así se ve la plantilla nueva),
   // y si no hay internet, la última copia guardada. La página las pide con ?v=<hora>; aquí se guardan
   // por su ruta (sin ese dato extra) para que funcionen sin internet y no se acumulen copias.
-  if (url.pathname.endsWith('.mp4')) return;   // video: lo pide el navegador por tramos (Range); no se guarda en la copia sin internet
+  if (/\.(mp4|webm)$/.test(url.pathname)) return;   // video: lo pide el navegador por tramos (Range); no se guarda en la copia sin internet
   if (url.pathname.startsWith('/img/') || url.pathname.startsWith('/plantillas/') || url.pathname.startsWith('/plantilla-oficial/')) {
     const clave = new Request(url.origin + url.pathname);
     e.respondWith(

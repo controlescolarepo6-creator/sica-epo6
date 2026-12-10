@@ -1271,21 +1271,18 @@ let PEND_TODO = 'sica_epo6_pend_todo' + SUF_ROL;   // marca: hay cambios guardad
 const LOTE_ALUMNOS = 250;
 const _firmasGuardadas = new Map();   // id del alumno -> firma de lo que ya tiene el servidor
 const firmaAlumno = a => JSON.stringify([a.curp, a.nombre, a.grado, a.grupo, a.turno, a.reg]);
-let _enviando = false, _hayOtroEnvio = false;
+let _enviando = false, _hayOtroEnvio = false, _timerReint = null, _demoraReint = 2000;
 function _postSyncBase(accion, datos, ms) {
- return fetchT('/api/sica/sync', {
+ const cuerpo = JSON.stringify({ accion: accion, datos: datos });
+ const una = () => fetchT('/api/sica/sync', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') || '' },
-  body: JSON.stringify({ accion: accion, datos: datos })
- }, ms || 60000).then(r => {
-  if (r.status !== 419) return r;
-  // el código de seguridad (token CSRF) venció: se pide uno nuevo y se reintenta UNA vez
-  return refrescarCsrf().then(() => fetchT('/api/sica/sync', {
-   method: 'POST',
-   headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') || '' },
-   body: JSON.stringify({ accion: accion, datos: datos })
-  }, ms || 60000));
- });
+  body: cuerpo
+ }, ms || 60000);
+ const pausa = () => new Promise(ok => setTimeout(ok, 600));
+ // Un reintento al instante si no hubo respuesta (red) o el servidor falló un momento (5xx): todos los guardados se pueden repetir sin riesgo
+ return una().then(r => r.status >= 500 ? pausa().then(una).catch(() => r) : r, () => pausa().then(una))
+  .then(r => r.status !== 419 ? r : refrescarCsrf().then(una));   // el código de seguridad venció: se pide otro y se reintenta
 }
 /*
  * Todo cambio confirmado por el servidor (guardar, borrar, subir lista...) avisa a las otras pestañas de este equipo para que
@@ -1304,19 +1301,24 @@ function enviarTodo(sinVacios) {
  for (let i = 0; i < cambiados.length; i += LOTE_ALUMNOS) lotes.push(cambiados.slice(i, i + LOTE_ALUMNOS));
  if (!lotes.length) lotes.push([]);
  const hayPlantillas = db.plantillas && Object.keys(db.plantillas).length;
- let fallo = false;
+ let fallo = false, noReint = false;
  return lotes.reduce((prev, lote, n) => prev.then(() => {
   if (fallo) return;
   // Orientadores y horarios solo en el primer lote: los demás van más ligeros y el servidor no repite ese trabajo
   const datos = {orientadores: n === 0 ? db.orientadores : [], horarios: n === 0 ? db.horarios : {}, plantillas: n === 0 && hayPlantillas ? db.plantillas : {}, alumnos: lote};
   return _postSync('guardar_todo', datos).then(r => {
-   if (r.status === 401) { fallo = true; sesionExpirada(); return; }
-   if (r.status === 403) { fallo = true; localStorage.removeItem(PEND_TODO); return r.json().then(d => avisoPermiso(d && d.mensaje)).catch(() => avisoPermiso()); }
+   if (r.status === 401) { fallo = true; noReint = true; sesionExpirada(); return; }
+   if (r.status === 403) { fallo = true; noReint = true; localStorage.removeItem(PEND_TODO); return r.json().then(d => avisoPermiso(d && d.mensaje)).catch(() => avisoPermiso()); }
    if (!r.ok) { fallo = true; return; }
    lote.forEach(a => { _firmasGuardadas.set(a.id, firmaAlumno(a)); a.enServidor = true; a.enServidorTs = Date.now(); });
   });
  }), Promise.resolve()).catch(() => { fallo = true; }).then(() => {
   _enviando = false;
+  if (!fallo) _demoraReint = 2000;
+  else if (!noReint && !_timerReint) {   // falló (red o servidor): se reintenta solo, esperando cada vez un poco más (2, 4, 8… hasta 20 s)
+   const d = _demoraReint; _demoraReint = Math.min(d * 2, 20000);
+   _timerReint = setTimeout(() => { _timerReint = null; enviarTodo(); }, d);
+  }
   if (!fallo && !_temporizadorSave) localStorage.removeItem(PEND_TODO);
   else if (fallo && localStorage.getItem(PEND_TODO) !== null) { /* se queda pendiente y se reintenta solo */ }
   if (_hayOtroEnvio) { _hayOtroEnvio = false; setTimeout(() => enviarTodo(), 200); }
@@ -4731,11 +4733,11 @@ function subirPlantillaOficial(lado) {
    const fd = new FormData();
    fd.append('archivo', envio, envio.name);
    fd.append('turno', t);
-   return fetch('/api/sica/plantilla-oficial/' + lado, {
+   return fetchT('/api/sica/plantilla-oficial/' + lado, {
     method: 'POST',
     headers: {'Accept': 'application/json', 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') || ''},
     body: fd
-   }).then(r => r.ok ? r.json() : r.json().catch(() => ({})).then(d => {
+   }, 90000).then(r => r.ok ? r.json() : r.json().catch(() => ({})).then(d => {
     const err = new Error((d && (d.message || d.mensaje)) || ('error ' + r.status));
     err.noReintentar = r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429 && r.status !== 419;   // el servidor rechazó el archivo: repetir no sirve
     throw err;
@@ -5715,7 +5717,7 @@ $(function () {
 <!-- Video de bienvenida (murciélago): se ve al pulsar BIENVENIDO y, al terminar, aparece el inicio de sesión -->
 <style>
 #intro-murcielago{position:fixed;inset:0;z-index:3000;background:transparent;display:flex;align-items:center;justify-content:center;cursor:pointer}
-#intro-murcielago video{width:100%;height:100%;object-fit:contain}
+#intro-murcielago video{width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain}   /* tamaño natural: nunca se agranda de más (eso lo pixelaba) y solo se reduce si la pantalla es chica */
 #intro-murcielago .intro-saltar{position:absolute;right:1rem;bottom:calc(1rem + env(safe-area-inset-bottom,0px));color:#333;font-size:.85rem;background:rgba(255,255,255,.75);padding:.25rem .75rem;border-radius:2rem}
 </style>
 <div id="intro-murcielago" class="d-none" aria-hidden="true">
