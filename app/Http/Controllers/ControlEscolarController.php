@@ -1396,8 +1396,8 @@ class ControlEscolarController extends Controller
 
     /**
      * FIN DE CICLO ESCOLAR: borra de forma definitiva los alumnos egresados de los grupos elegidos (y todas sus asistencias).
-     * Sus QR dejan de funcionar porque el alumno ya no existe. Antes de borrar se hace un respaldo completo:
-     * con Google Drive configurado debe subirse bien; sin Drive, quien lo hace debe haber descargado antes el respaldo.
+     * Sus QR dejan de funcionar porque el alumno ya no existe. Antes de borrar tiene que haberse descargado un respaldo completo
+     * (de las últimas 24 horas); si no, no se borra nada.
      * Cada Encargado solo puede hacerlo con su turno; el Secretario Escolar, con los dos.
      */
     public function cerrarCiclo(Request $request): JsonResponse
@@ -1433,14 +1433,11 @@ class ControlEscolarController extends Controller
             return response()->json(['ok' => false, 'mensaje' => 'No se indicó ningún grupo válido.'], 422);
         }
 
-        // Respaldo previo obligatorio
-        $respaldo = Respaldo::nocturno(true);
-        if (empty($respaldo['ok'])) {
-            return response()->json(['ok' => false, 'mensaje' => 'No se borró nada: no se pudo hacer el respaldo previo (' . ($respaldo['error'] ?? 'motivo desconocido') . ').'], 500);
+        // Respaldo previo obligatorio: tiene que haberse descargado uno en las últimas 24 horas (lo comprueba el servidor, no la pantalla)
+        if (!Respaldo::hayDescargaReciente(24)) {
+            return response()->json(['ok' => false, 'mensaje' => 'No se borró nada: primero descarga el respaldo con el botón «Descargar respaldo antes de borrar» (debe ser de las últimas 24 horas).'], 422);
         }
-        if (empty($respaldo['drive']) && !$request->boolean('respaldoDescargado')) {
-            return response()->json(['ok' => false, 'mensaje' => 'No se borró nada: Google Drive no está configurado, así que primero descarga el respaldo con el botón «Descargar respaldo».'], 422);
-        }
+        $respaldo = Respaldo::estado();
 
         $r = $this->eliminarListasGrupos($datos);
         $this->olvidarMarcas();
@@ -1453,7 +1450,7 @@ class ControlEscolarController extends Controller
                 'grupos'   => $salida['grupos'] ?? 0,
                 'respaldo' => $respaldo['nombre'] ?? null,
             ]);
-            $salida['respaldo'] = ['nombre' => $respaldo['nombre'] ?? null, 'drive' => !empty($respaldo['drive']), 'enlace' => $respaldo['enlace'] ?? null];
+            $salida['respaldo'] = ['nombre' => $respaldo['nombre'] ?? null];
         }
 
         return response()->json($salida, $r->getStatusCode());

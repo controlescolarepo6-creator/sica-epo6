@@ -824,19 +824,17 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  </div>
   <!-- SOLO CONTROL ESCOLAR: respaldos de la base de datos -->
  <div id="bloque-respaldos" class="p-3 bg-light rounded-4 border shadow-sm mb-4 d-none">
- <h6 class="fw-bold mb-1" style="color:#800020">Respaldos de la base de datos</h6>
- <div class="small text-muted mb-2">Cada noche (2:00 a. m.) se guarda una copia completa en Google Drive. También puedes descargarla tú cuando quieras.</div>
+ <h6 class="fw-bold mb-1" style="color:#800020">Respaldo de la base de datos</h6>
+ <div class="small text-muted mb-2">Descarga una copia completa (alumnos, asistencias, grupos, horarios y cuentas) y guárdala en un lugar seguro. Hazlo con frecuencia y siempre antes de borrar datos.</div>
  <div id="resp-estado" class="small mb-2 text-muted">Consultando…</div>
  <div class="d-flex flex-wrap gap-2">
  <button type="button" id="btn-resp-descargar" onclick="descargarRespaldo()" class="btn btn-outline-dark btn-sm py-2 px-3 fw-semibold">Descargar respaldo ahora</button>
- <button type="button" id="btn-resp-drive" onclick="respaldarEnDriveAhora()" class="btn btn-outline-success btn-sm py-2 px-3 fw-semibold" disabled>Respaldar en Drive ahora</button>
- <a id="enlace-resp-drive" href="#" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm py-2 px-3 d-none">Abrir carpeta de Drive</a>
  </div>
  </div>
   <!-- SOLO CONTROL ESCOLAR: fin de ciclo, borrar definitivamente a los egresados (3.er grado) -->
  <div id="bloque-ciclo" class="p-3 bg-light rounded-4 border border-danger-subtle shadow-sm mb-4 d-none">
  <h6 class="fw-bold mb-1" style="color:#800020">Fin de ciclo escolar: borrar egresados</h6>
- <div class="small text-muted mb-2">Borra <b>de forma definitiva</b> a los alumnos de 3.er grado (egresados) y todas sus asistencias. Sus QR dejan de funcionar y sus datos ya no se guardan. Antes se hace un respaldo completo automáticamente.</div>
+ <div class="small text-muted mb-2">Borra <b>de forma definitiva</b> a los alumnos de 3.er grado (egresados) y todas sus asistencias. Sus QR dejan de funcionar y sus datos ya no se guardan. Antes de borrar tienes que descargar un respaldo.</div>
  <div id="ciclo-lista" class="small mb-2"></div>
  <div class="form-check small mb-2">
  <input class="form-check-input" type="checkbox" id="ciclo-config" checked>
@@ -4074,14 +4072,8 @@ function cargarEstadoRespaldo() {
  fetch('/api/sica/respaldo/estado', {headers: {'Accept': 'application/json'}}).then(r => r.ok ? r.json() : null).then(d => {
   if (!d) return;
   const u = d.ultimo || {}, caja = $('#resp-estado');
-  $('#btn-resp-drive').prop('disabled', !d.drive).attr('title', d.drive ? '' : 'Google Drive no está configurado (ver RESPALDOS.md)');
-  $('#enlace-resp-drive').toggleClass('d-none', !d.carpeta).attr('href', d.carpeta || '#');
-  let t;
-  if (!u.fecha) t = 'Todavía no se ha hecho ningún respaldo.';
-  else if (u.ok) t = '✓ Último respaldo: ' + fechaCorta(u.fecha) + ' · ' + fmtPeso(u.bytes || 0) + (u.drive ? ' · guardado en Google Drive' : ' · SOLO en el servidor (no está en Drive)');
-  else t = '⚠ El último respaldo falló (' + fechaCorta(u.fecha) + '): ' + (u.error || 'motivo desconocido');
-  if (!d.drive) t += ' — Google Drive no está configurado: ver RESPALDOS.md.';
-  caja.removeClass('text-muted text-success text-danger').addClass(u.ok && u.drive ? 'text-success' : (u.fecha && !u.ok ? 'text-danger' : 'text-muted')).text(t);
+  const t = u.ok && u.fecha ? 'Último respaldo descargado: ' + fechaCorta(u.fecha) + ' · ' + fmtPeso(u.bytes || 0) : 'Todavía no se ha descargado ningún respaldo desde este sistema.';
+  caja.removeClass('text-muted text-success text-danger').addClass('text-muted').text(t);
  }).catch(() => {});
 }
 function descargarRespaldo() {
@@ -4097,21 +4089,11 @@ function descargarRespaldo() {
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   _cicloRespaldoDescargado = true; $('#ciclo-respaldo-ok').removeClass('d-none');
   caja.removeClass('text-muted text-danger').addClass('text-success').text('✓ Respaldo descargado (' + x.nombre + ', ' + fmtPeso(x.b.size) + '). Guárdalo en un lugar seguro.');
-  renderCiclo();
+  cargarEstadoRespaldo(); renderCiclo();
  }).catch(e => {
   const t = typeof e === 'string' ? e : 'No hubo conexión con el servidor o tardó demasiado.';
   caja.removeClass('text-muted text-success').addClass('text-danger').text('No se pudo descargar el respaldo: ' + t);
  });
-}
-function respaldarEnDriveAhora() {
- if (rolActivo !== 'control') return;
- const caja = $('#resp-estado'), cab = {'Accept': 'application/json', 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') || ''};
- caja.removeClass('text-success text-danger').addClass('text-muted').text('Haciendo el respaldo y subiéndolo a Drive…');
- $('#btn-resp-drive').prop('disabled', true);
- fetchT('/api/sica/respaldo/ahora', {method: 'POST', headers: cab}, 300000)
-  .then(r => r.json().catch(() => ({})).then(d => ({ok: r.ok && d.ok === true, d: d})))
-  .catch(() => ({ok: false, d: {mensaje: 'No hubo respuesta del servidor (tardó demasiado).'}}))
-  .then(res => { if (!res.ok) caja.removeClass('text-muted text-success').addClass('text-danger').text('El respaldo falló: ' + (res.d.mensaje || 'motivo desconocido')); cargarEstadoRespaldo(); });
 }
 function gruposEgresados() {
  const m = new Map();
@@ -4165,7 +4147,7 @@ function cerrarCicloEscolar() {
    _cicloSel = null; _cicloHtml = ''; _cicloRespaldoDescargado = false; $('#ciclo-frase').val('');
    refrescarTrasBorrar();
    const rp = res.d.respaldo || {};
-   msg.removeClass('text-muted text-danger').addClass('text-success').text('Listo: se borraron ' + (res.d.borrados || 0) + ' alumno(s) y sus asistencias. Respaldo previo: ' + (rp.nombre || '') + (rp.drive ? ' (guardado en Google Drive).' : ' (el que descargaste).'));
+   msg.removeClass('text-muted text-danger').addClass('text-success').text('Listo: se borraron ' + (res.d.borrados || 0) + ' alumno(s) y sus asistencias. Respaldo previo: ' + (rp.nombre || '') + ' (el que descargaste).');
    cargarEstadoRespaldo();
   });
 }

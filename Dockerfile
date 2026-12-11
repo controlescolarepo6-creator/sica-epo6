@@ -78,4 +78,4 @@ RUN composer install --no-dev --optimize-autoloader \
 EXPOSE 80
 # Al encender el servidor: prepara todo, crea las tablas y las cuentas que falten, y abre el sistema
 # (las vistas ya se prepararon al construir; aquí solo lo que depende de las variables de Render)
-CMD ["sh", "-c", "php artisan config:cache && php artisan migrate --force && php artisan sica:crear-usuarios && chown -R www-data:www-data storage bootstrap/cache && (su -s /bin/sh www-data -c "php artisan schedule:work" >/dev/null 2>&1 &) && exec apache2-foreground"]
+CMD ["sh", "-c", "php artisan config:cache && php artisan migrate --force && php artisan sica:crear-usuarios && chown -R www-data:www-data storage bootstrap/cache && exec apache2-foreground"]

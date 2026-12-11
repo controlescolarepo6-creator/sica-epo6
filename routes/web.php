@@ -18,12 +18,6 @@ Route::get('/', [PaginasController::class, 'inicio']);
 
 Route::get('/login', [PaginasController::class, 'login'])->name('login');
 
-// Aviso externo para el respaldo de cada noche (cron-job.org, UptimeRobot...): solo existe con la clave secreta RESPALDO_TOKEN
-Route::get('/respaldo-nocturno/{token}', [RespaldoController::class, 'nocturno'])
-    ->withoutMiddleware([StartSession::class, ShareErrorsFromSession::class, VerifyCsrfToken::class])
-    ->middleware('throttle:10,1')
-    ->name('sica.respaldo.nocturno');
-
 // Inicio y cierre de sesión
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:20,1')->name('auth.login');
 // "Olvidé mi contraseña": no necesita haber iniciado sesión (cualquiera podría usarla),
@@ -78,7 +72,6 @@ Route::middleware('auth')->group(function () {
     // Respaldos de la base de datos (Secretario Escolar y Encargados)
     Route::get('/api/sica/respaldo/estado', [RespaldoController::class, 'estado'])->middleware('sica:control')->name('sica.respaldo.estado');
     Route::get('/api/sica/respaldo/descargar', [RespaldoController::class, 'descargar'])->middleware(['sica:control', 'throttle:6,1'])->name('sica.respaldo.descargar');
-    Route::post('/api/sica/respaldo/ahora', [RespaldoController::class, 'ahora'])->middleware(['sica:control', 'throttle:6,1'])->name('sica.respaldo.ahora');
     // Fin de ciclo escolar: borrar definitivamente a los egresados (con respaldo previo)
     Route::post('/api/sica/ciclo/cerrar', [ControlEscolarController::class, 'cerrarCiclo'])->middleware(['sica:control', 'throttle:6,1', 'pulso:e'])->name('sica.ciclo.cerrar');
 

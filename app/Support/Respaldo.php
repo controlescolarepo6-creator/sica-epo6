@@ -223,38 +223,18 @@ class Respaldo
         }
     }
 
-    /** Respaldo de la noche: crea el archivo, lo sube a Drive (si está configurado) y guarda cómo salió */
-    public static function nocturno(bool $forzar = false): array
+    /** Anota que se descargó un respaldo (el borrado de egresados exige uno reciente) */
+    public static function registrarDescarga(array $r): void
     {
-        $previo = self::estado();
-        if (!$forzar && !empty($previo['ok']) && !empty($previo['fecha']) && Carbon::parse($previo['fecha'])->gt(now()->subHours(20))) {
-            return $previo + ['omitido' => true];   // ya hay una de hoy (por si el aviso llega por dos caminos)
-        }
+        self::guardarEstado(['fecha' => now()->toIso8601String(), 'ok' => true, 'nombre' => $r['nombre'], 'bytes' => $r['bytes'], 'filas' => $r['filas']]);
+    }
 
-        $estado = ['fecha' => now()->toIso8601String(), 'ok' => false, 'drive' => false];
+    /** ¿Hay un respaldo descargado en las últimas $horas horas? */
+    public static function hayDescargaReciente(int $horas = 24): bool
+    {
+        $e = self::estado();
 
-        try {
-            $c = self::crear();
-            $estado += ['nombre' => $c['nombre'], 'bytes' => $c['bytes'], 'filas' => $c['filas']];
-
-            if (GoogleDrive::configurado()) {
-                $d = GoogleDrive::subir($c['ruta'], $c['nombre']);
-                $estado['drive']  = true;
-                $estado['enlace'] = $d['enlace'];
-            } else {
-                $estado['aviso'] = 'Google Drive no está configurado: la copia solo quedó en el servidor (en Render se borra al reiniciar).';
-            }
-
-            $estado['ok'] = true;
-            self::limpiarLocales();
-        } catch (\Throwable $e) {
-            report($e);
-            $estado['error'] = $e->getMessage();
-        }
-
-        self::guardarEstado($estado);
-
-        return $estado;
+        return !empty($e['ok']) && !empty($e['fecha']) && Carbon::parse($e['fecha'])->gt(now()->subHours($horas));
     }
 
     public static function estado(): array
