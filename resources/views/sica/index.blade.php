@@ -709,6 +709,7 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <button onclick="setModoEscaneo('Salida')" id="btn-modo-salida" class="btn btn-outline-dark bg-white px-3 py-2 fw-semibold shadow-sm small">Salida</button>
  </div>
  <p id="txt-modo-lector" class="small fw-semibold mb-3" style="color:#0b6b3a" role="status" aria-live="polite">Modo AUTOMÁTICO: el sistema detecta el grupo del alumno y registra solo si es entrada o salida según su horario.</p>
+ <p id="estado-lector-usb" class="small fw-semibold mb-2" role="status" aria-live="polite"></p>
  <div class="camera-box-ref mb-2 border shadow-sm">
  <div class="cam-ph text-center text-warning"><span class="d-block small">[ <span id="lbl-modo">Automático</span> ] - Cámara apagada</span></div>
  <div id="cam-fija" style="width:100%"></div>
@@ -3776,6 +3777,24 @@ function apagarCamaraFija() { if (scanners['cam-fija']) toggleCamaraFija(); }
   clearTimeout(pausa);
   pausa = setTimeout(() => { if (buf.length >= 10 && !buscador) terminar(); else { buf = ''; campo = null; } }, 400);   // lector sin terminador
  }, true);
+})();
+/* Indicador del lector USB: las lecturas solo llegan si esta ventana está al frente y no hay un campo de texto con el foco */
+(function () {
+ function revisar() {
+  const caja = document.getElementById('estado-lector-usb');
+  if (!caja) return;
+  const visible = rolActivo && !$('#vista-sistema').hasClass('d-none') && !$('#panel-lector').hasClass('d-none');
+  if (!visible) return;
+  const a = document.activeElement;
+  const enTexto = !!a && ((a.tagName === 'TEXTAREA') || (a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|file|range|color|image)$/i.test(a.type)) || a.isContentEditable) && a.offsetParent !== null;
+  let ok = true, txt = '🟢 Lector USB listo: pasa la credencial por el lector.';
+  if (!document.hasFocus()) { ok = false; txt = '🔴 Esta ventana está en segundo plano: haz clic aquí o el lector no registrará nada.'; }
+  else if (enTexto) { ok = false; txt = '🟠 Hay un campo de texto activo: haz clic en un espacio vacío de la pantalla para que el lector funcione.'; }
+  caja.textContent = txt;
+  caja.style.color = ok ? '#0b6b3a' : (document.hasFocus() ? '#b45309' : '#b00020');
+ }
+ setInterval(revisar, 1000);
+ window.addEventListener('focus', revisar); window.addEventListener('blur', revisar);
 })();
 /* ============ PANEL DE ORIENTADORES ============ */
 /* Las instrucciones de los archivos y el título del bloque cambian según el turno elegido (Matutino / Vespertino) */
