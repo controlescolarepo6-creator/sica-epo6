@@ -49,14 +49,14 @@ RUN { \
       echo 'ServerName localhost'; \
       echo 'Timeout 60'; \
       echo 'KeepAlive On'; \
-      echo 'KeepAliveTimeout 5'; \
+      echo 'KeepAliveTimeout 2'; \
       echo 'MaxKeepAliveRequests 200'; \
       echo '<IfModule mpm_prefork_module>'; \
-      echo '    StartServers 5'; \
-      echo '    MinSpareServers 5'; \
-      echo '    MaxSpareServers 10'; \
-      echo '    ServerLimit 20'; \
-      echo '    MaxRequestWorkers 20'; \
+      echo '    StartServers 4'; \
+      echo '    MinSpareServers 3'; \
+      echo '    MaxSpareServers 6'; \
+      echo '    ServerLimit 12'; \
+      echo '    MaxRequestWorkers 12'; \
       echo '    MaxConnectionsPerChild 2000'; \
       echo '</IfModule>'; \
     } > /etc/apache2/conf-available/sica-rendimiento.conf \
