@@ -525,9 +525,7 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <div class="p-3 bg-light rounded-4 border shadow-sm mb-4">
   <h6 class="fw-bold mb-2" style="color:#800020">3. Cómo se ve la credencial</h6>
   <div class="row g-2 align-items-end mb-3">
-   <div class="col-md-6"><label class="form-label small mb-1" for="sel-personal-cred">Persona</label><select id="sel-personal-cred" class="form-select form-select-sm" onchange="elegirPersonalCred(this.value)"></select></div>
-   <div class="col-md-3"><label class="form-label small mb-1" for="sel-hoja-pdf-personal">Tamaño de hoja</label><select id="sel-hoja-pdf-personal" class="form-select form-select-sm sel-hoja-pdf" onchange="cambiarHoja(this.value)"><option value="carta">Carta (21.6 × 27.9 cm)</option><option value="oficio">Oficio (21.6 × 33.0 cm)</option></select></div>
-   <div class="col-md-3"><label class="form-label small mb-1" for="sel-voltear-personal">Al voltear la hoja</label><select id="sel-voltear-personal" class="form-select form-select-sm"><option value="largo" selected>Por el borde largo</option><option value="corto">Por el borde corto</option></select></div>
+   <div class="col-md-12"><label class="form-label small mb-1" for="sel-personal-cred">Persona</label><select id="sel-personal-cred" class="form-select form-select-sm" onchange="elegirPersonalCred(this.value)"></select></div>
   </div>
   <div class="row g-2 align-items-end mb-3 p-2 rounded-3 border bg-white">
    <div class="col-12 small fw-semibold" style="color:#800020">Editar datos de la credencial (si la CURP o el nombre están mal)</div>
@@ -541,11 +539,20 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
    <div class="col-md-5 text-center"><div class="small fw-semibold mb-1">Reverso</div><canvas id="prev-personal-reverso" class="preview-credencial" width="380" height="240" style="display:none"></canvas></div>
   </div>
   <div id="msg-prev-personal" class="small text-muted text-center mt-2"></div>
-  <div class="d-flex gap-2 flex-wrap justify-content-center mt-3">
-   <button id="btn-personal-uno-frente" onclick="descargarCredencialesPersonal('frente', true)" class="btn btn-outline-dark btn-sm">Descargar FRENTE (persona elegida)</button>
-   <button id="btn-personal-uno-reverso" onclick="descargarCredencialesPersonal('reverso', true)" class="btn btn-outline-dark btn-sm">Descargar REVERSO (persona elegida)</button>
-   <button id="btn-personal-frente" onclick="descargarCredencialesPersonal('frente')" class="btn btn-vinotinto btn-sm">Descargar FRENTE de todo el turno</button>
-   <button id="btn-personal-reverso" onclick="descargarCredencialesPersonal('reverso')" class="btn btn-vinotinto btn-sm">Descargar REVERSO de todo el turno</button>
+  <div class="mt-3 p-2 border rounded-3 bg-white">
+   <div class="d-flex align-items-center gap-2 mb-2 flex-wrap"><label class="small fw-semibold m-0" for="sel-hoja-pdf-personal">Tamaño de hoja al imprimir:</label><select id="sel-hoja-pdf-personal" class="form-select form-select-sm sel-hoja-pdf" style="max-width:250px" onchange="cambiarHoja(this.value)"><option value="carta">Carta (21.6 × 27.9 cm)</option><option value="oficio">Oficio (21.6 × 33.0 cm)</option></select></div>
+   <div class="small fw-semibold mb-1">Para imprimir por separado (primero el frente, luego el reverso):</div>
+   <div class="d-flex align-items-center gap-2 mb-2 flex-wrap"><label class="small m-0" for="sel-voltear-personal">Al voltear la hoja:</label>
+    <select id="sel-voltear-personal" class="form-select form-select-sm" style="max-width:300px"><option value="largo" selected>Por el borde largo (impresión por ambos lados)</option><option value="corto">Por el borde corto</option></select></div>
+   <div class="d-flex gap-2 flex-wrap">
+    <button id="btn-personal-frente" onclick="descargarCredencialesPersonal('frente')" class="btn btn-vinotinto btn-sm">1. Descargar FRENTE de todo el turno</button>
+    <button id="btn-personal-reverso" onclick="descargarCredencialesPersonal('reverso')" class="btn btn-outline-dark btn-sm">2. Descargar REVERSO de todo el turno</button>
+   </div>
+   <div class="d-flex gap-2 flex-wrap mt-2">
+    <button id="btn-personal-uno-frente" onclick="descargarCredencialesPersonal('frente', true)" class="btn btn-outline-dark btn-sm">Solo FRENTE (persona elegida)</button>
+    <button id="btn-personal-uno-reverso" onclick="descargarCredencialesPersonal('reverso', true)" class="btn btn-outline-dark btn-sm">Solo REVERSO (persona elegida)</button>
+   </div>
+   <div class="form-text">Los dos archivos salen con las personas en el mismo orden y lugar: el reverso queda alineado con el frente al imprimir por ambos lados o al voltear la hoja a mano.</div>
   </div>
   <div class="form-text text-center">En las credenciales del personal no docente, grado y grupo llevan un guion (-). El QR se escanea en el Lector Fijo igual que el de los alumnos.</div>
  </div>
@@ -2772,11 +2779,10 @@ function desbloquearAudio() {
 }
 ['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, desbloquearAudio, {passive: true}));
 document.addEventListener('visibilitychange', () => { if (!document.hidden && _audioCtx && _audioCtx.state !== 'running') desbloquearAudio(); });
-/* ---- Voz del lector: "Bienvenido" al registrar la entrada y "Hasta mañana" al registrar la salida.
-   Viernes, sábado y domingo la salida dice "Hasta el lunes". Usa la voz en español del propio navegador o teléfono (no hay archivo de audio). ---- */
+/* ---- Voz del lector: "Bienvenido" al registrar la entrada, "Hasta luego" al registrar la salida y "Ya estás registrado" si pasa la credencial otra vez. Usa la voz en español del propio navegador o teléfono (no hay archivo de audio). ---- */
 function fraseDeVoz(modo, fecha) {
  if (modo === 'Entrada') return 'Bienvenido';
- if (modo === 'Salida') { const d = (fecha || new Date()).getDay(); return (d === 5 || d === 6 || d === 0) ? 'Hasta el lunes' : 'Hasta mañana'; }
+ if (modo === 'Salida') return 'Hasta luego';
  return '';
 }
 function decirVoz(texto) {
@@ -3556,7 +3562,7 @@ function nuevaTarjetaResultado(el, txt) {
 function pintarTarjetaResultado(it, r) {
  // Verde = registrado. Rojo = error o, ya con entrada y salida, retardo (los minutos van dentro del mismo mensaje).
  it.removeClass('res-pend res-ok res-ret res-err res-ya').addClass(!r.ok ? 'res-err' : (r.yaRegistrado ? 'res-ya' : (r.retardo ? 'res-ret' : 'res-ok'))).text(r.msg);
- if (r.ok && r.modo) decirVoz(fraseDeVoz(r.modo) + (r.yaRegistrado ? ', ya estás registrado' : ''));   // "Bienvenido" / "Hasta mañana" / "Hasta el lunes"
+ if (r.ok && r.modo) decirVoz(r.yaRegistrado ? 'Ya estás registrado' : fraseDeVoz(r.modo));   // "Bienvenido" (entrada) / "Hasta luego" (salida) / "Ya estás registrado" (pasó la credencial otra vez)
  if (navigator.vibrate) navigator.vibrate(r.ok ? (r.retardo ? [120,70,120] : 150) : [100,60,100]);
 }
 const ultimosQR = new Map();   // credencial -> hora de la última lectura (cada credencial se vigila por separado: A, B, A no se confunden)

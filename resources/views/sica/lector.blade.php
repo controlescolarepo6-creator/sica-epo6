@@ -82,7 +82,7 @@
         // Voz: "Bienvenido" al registrar la entrada; "Hasta mañana" al registrar la salida (viernes, sábado y domingo: "Hasta el lunes")
         function fraseDeVoz(modo) {
             if (modo === 'Entrada') return 'Bienvenido';
-            if (modo === 'Salida') { const d = new Date().getDay(); return (d === 5 || d === 6 || d === 0) ? 'Hasta el lunes' : 'Hasta mañana'; }
+            if (modo === 'Salida') return 'Hasta luego';
             return '';
         }
         function decirVoz(texto) {
