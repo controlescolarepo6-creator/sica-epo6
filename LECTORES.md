@@ -17,9 +17,18 @@ Abre el Bloc de notas, escanea una credencial: debe escribirse el código (por e
 ## Usarlo en el sistema
 1. En cada computadora abre el sistema y entra con la cuenta **Lector Fijo**.
 2. Deja el modo **Automático** (no pulses Entrada ni Salida).
-3. Debe decir **🟢 Lector USB listo**. Si dice 🔴 o 🟠, haz clic en un espacio vacío de la pantalla.
+3. Junto al modo debe decir **[ Automático (lector USB listo) ]**. Si dice «lector USB en pausa», haz clic en un espacio vacío de la pantalla.
 4. Mantén esa ventana **al frente** y la pantalla encendida (desactiva el reposo de la computadora).
 5. Pasa la credencial: aparece una tarjeta con el nombre, el grupo y si fue Entrada, Salida o Retardo.
+
+## Qué hace cada código del instructivo
+- **USB KEYBOARD (HID):** el lector se comporta como un teclado. Es lo que necesita el sistema.
+- **ADD AN ENTER KEY:** hace que el lector pulse Enter al terminar cada lectura. Es un "fin de lectura" extra; el sistema también la reconoce sin él.
+- **RETURN TO FACTORY DEFAULTS:** borra toda la configuración del lector. Solo para empezar de nuevo.
+- IBM, RS-232, OPOS, Nixdorf, Fujitsu, Tab key, Caps Lock: otros equipos o usos. No se escanean.
+
+## Apagar los lectores
+No tienen botón de encendido: se alimentan por el cable USB. Se apagan al apagar o desconectar la computadora (con la computadora encendida, el lector queda en espera con su luz verde). No hace falta apagarlos entre turnos.
 
 ## Notas
 - Un lector por computadora. Las 4 estaciones pueden usar la misma cuenta a la vez; todas comparten los registros.

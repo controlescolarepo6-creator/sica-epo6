@@ -709,9 +709,8 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <button onclick="setModoEscaneo('Salida')" id="btn-modo-salida" class="btn btn-outline-dark bg-white px-3 py-2 fw-semibold shadow-sm small">Salida</button>
  </div>
  <p id="txt-modo-lector" class="small fw-semibold mb-3" style="color:#0b6b3a" role="status" aria-live="polite">Modo AUTOMÁTICO: el sistema detecta el grupo del alumno y registra solo si es entrada o salida según su horario.</p>
- <p id="estado-lector-usb" class="small fw-semibold mb-2" role="status" aria-live="polite"></p>
  <div class="camera-box-ref mb-2 border shadow-sm">
- <div class="cam-ph text-center text-warning"><span class="d-block small">[ <span id="lbl-modo">Automático</span> ] - Cámara apagada</span></div>
+ <div class="cam-ph text-center text-warning"><span class="d-block small">[ <span id="lbl-modo">Automático</span><span id="lbl-lector-usb" role="status" aria-live="polite"></span> ] - Cámara apagada</span></div>
  <div id="cam-fija" style="width:100%"></div>
  </div>
  <div id="res-cam-fija" class="res-scan mb-2" role="status" aria-live="polite"></div>
@@ -823,34 +822,6 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <button type="button" onclick="borrarGruposCargados(true)" class="btn btn-danger btn-sm py-2 px-3 fw-semibold">Borrar todos los grupos del turno</button>
  </div>
  </div>
-  <!-- SOLO CONTROL ESCOLAR: respaldos de la base de datos -->
- <div id="bloque-respaldos" class="p-3 bg-light rounded-4 border shadow-sm mb-4 d-none">
- <h6 class="fw-bold mb-1" style="color:#800020">Respaldo de la base de datos</h6>
- <div class="small text-muted mb-2">Descarga una copia completa (alumnos, asistencias, grupos, horarios y cuentas) y guárdala en un lugar seguro. Hazlo con frecuencia y siempre antes de borrar datos.</div>
- <div id="resp-estado" class="small mb-2 text-muted">Consultando…</div>
- <div class="d-flex flex-wrap gap-2">
- <button type="button" id="btn-resp-descargar" onclick="descargarRespaldo()" class="btn btn-outline-dark btn-sm py-2 px-3 fw-semibold">Descargar respaldo ahora</button>
- </div>
- </div>
-  <!-- SOLO CONTROL ESCOLAR: fin de ciclo, borrar definitivamente a los egresados (3.er grado) -->
- <div id="bloque-ciclo" class="p-3 bg-light rounded-4 border border-danger-subtle shadow-sm mb-4 d-none">
- <h6 class="fw-bold mb-1" style="color:#800020">Fin de ciclo escolar: borrar egresados</h6>
- <div class="small text-muted mb-2">Borra <b>de forma definitiva</b> a los alumnos de 3.er grado (egresados) y todas sus asistencias. Sus QR dejan de funcionar y sus datos ya no se guardan. Antes de borrar tienes que descargar un respaldo.</div>
- <div id="ciclo-lista" class="small mb-2"></div>
- <div class="form-check small mb-2">
- <input class="form-check-input" type="checkbox" id="ciclo-config" checked>
- <label class="form-check-label" for="ciclo-config">Quitar también el horario y el orientador(a) de esos grupos</label>
- </div>
- <div class="d-flex flex-wrap gap-2 mb-2">
- <button type="button" onclick="descargarRespaldo()" class="btn btn-outline-dark btn-sm py-2 px-3 fw-semibold">1. Descargar respaldo antes de borrar</button>
- <span id="ciclo-respaldo-ok" class="small text-success align-self-center d-none">✓ Respaldo descargado</span>
- </div>
- <div class="row g-2 align-items-end">
- <div class="col-md-6"><label class="form-label small mb-1" for="ciclo-frase">2. Para confirmar escribe <b>BORRAR EGRESADOS</b></label><input type="text" id="ciclo-frase" class="form-control form-control-sm" autocomplete="off" oninput="renderCiclo()"></div>
- <div class="col-md-6"><button type="button" id="btn-ciclo-borrar" onclick="cerrarCicloEscolar()" class="btn btn-danger btn-sm py-2 px-3 fw-semibold w-100" disabled>Borrar egresados definitivamente</button></div>
- </div>
- <div id="ciclo-msg" class="small mt-2"></div>
- </div>
  <!-- SOLO CONTROL ESCOLAR: dar de alta a los orientadores (con su grado, grupo y turno) -->
  <div id="bloque-orientadores-control" class="p-3 bg-light rounded-4 border shadow-sm mb-4 d-none">
  <h6 class="fw-bold mb-2" style="color:#800020">Subir Lista de Orientadores</h6>
@@ -917,6 +888,40 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  </table>
  </div>
 </div>
+<!-- SOLO CONTROL ESCOLAR: mantenimiento (respaldo y fin de ciclo), en una sección aparte que se abre solo cuando se necesita -->
+ <details id="bloque-mantenimiento" class="mb-4 d-none" ontoggle="if (this.open) { cargarEstadoRespaldo(); renderCiclo(); }">
+ <summary class="p-3 bg-white rounded-4 border shadow-sm fw-bold" style="cursor:pointer;color:#800020">Mantenimiento: respaldo de la base de datos y fin de ciclo escolar</summary>
+ <div class="pt-3">
+  <!-- SOLO CONTROL ESCOLAR: respaldos de la base de datos -->
+ <div id="bloque-respaldos" class="p-3 bg-light rounded-4 border shadow-sm mb-3">
+ <h6 class="fw-bold mb-1" style="color:#800020">Respaldo de la base de datos</h6>
+ <div class="small text-muted mb-2">Descarga una copia completa (alumnos, asistencias, grupos, horarios y cuentas) y guárdala en un lugar seguro. Hazlo con frecuencia y siempre antes de borrar datos.</div>
+ <div id="resp-estado" class="small mb-2 text-muted">Consultando…</div>
+ <div class="d-flex flex-wrap gap-2">
+ <button type="button" id="btn-resp-descargar" onclick="descargarRespaldo()" class="btn btn-outline-dark btn-sm py-2 px-3 fw-semibold">Descargar respaldo ahora</button>
+ </div>
+ </div>
+  <!-- SOLO CONTROL ESCOLAR: fin de ciclo, borrar definitivamente a los egresados (3.er grado) -->
+ <div id="bloque-ciclo" class="p-3 bg-light rounded-4 border border-danger-subtle shadow-sm mb-3">
+ <h6 class="fw-bold mb-1" style="color:#800020">Fin de ciclo escolar: borrar egresados</h6>
+ <div class="small text-muted mb-2">Borra <b>de forma definitiva</b> a los alumnos de 3.er grado (egresados) y todas sus asistencias. Sus QR dejan de funcionar y sus datos ya no se guardan. Antes de borrar tienes que descargar un respaldo.</div>
+ <div id="ciclo-lista" class="small mb-2"></div>
+ <div class="form-check small mb-2">
+ <input class="form-check-input" type="checkbox" id="ciclo-config" checked>
+ <label class="form-check-label" for="ciclo-config">Quitar también el horario y el orientador(a) de esos grupos</label>
+ </div>
+ <div class="d-flex flex-wrap gap-2 mb-2">
+ <button type="button" onclick="descargarRespaldo()" class="btn btn-outline-dark btn-sm py-2 px-3 fw-semibold">1. Descargar respaldo antes de borrar</button>
+ <span id="ciclo-respaldo-ok" class="small text-success align-self-center d-none">✓ Respaldo descargado</span>
+ </div>
+ <div class="row g-2 align-items-end">
+ <div class="col-md-6"><label class="form-label small mb-1" for="ciclo-frase">2. Para confirmar escribe <b>BORRAR EGRESADOS</b></label><input type="text" id="ciclo-frase" class="form-control form-control-sm" autocomplete="off" oninput="renderCiclo()"></div>
+ <div class="col-md-6"><button type="button" id="btn-ciclo-borrar" onclick="cerrarCicloEscolar()" class="btn btn-danger btn-sm py-2 px-3 fw-semibold w-100" disabled>Borrar egresados definitivamente</button></div>
+ </div>
+ <div id="ciclo-msg" class="small mt-2"></div>
+ </div>
+ </div>
+ </details>
 </div>
 <!-- ===== 4. CONTROL ESCOLAR ===== -->
 <div id="panel-control" class="panel-perfil d-none">
@@ -3554,9 +3559,9 @@ function pintarTarjetaResultado(it, r) {
  if (navigator.vibrate) navigator.vibrate(r.ok ? (r.retardo ? [120,70,120] : 150) : [100,60,100]);
 }
 const ultimosQR = new Map();   // credencial -> hora de la última lectura (cada credencial se vigila por separado: A, B, A no se confunden)
-function procesarQR(curp, modo, el) {
+function procesarQR(curp, modo, el, fisico) {
  const t = Date.now(), previo = ultimosQR.get(curp);
- if (previo && t - previo < 4000) return Promise.resolve(null);   // misma credencial leída otra vez (la cámara la ve muchos cuadros seguidos)
+ if (previo && t - previo < (fisico ? 1200 : 4000)) return Promise.resolve(null);   // lector físico: solo se ignora un rebote de 1.2 s; la cámara ve la misma tarjeta muchos cuadros seguidos   // misma credencial leída otra vez (la cámara la ve muchos cuadros seguidos)
  ultimosQR.set(curp, t);
  if (ultimosQR.size > 200) ultimosQR.forEach((v, k) => { if (t - v > 4000) ultimosQR.delete(k); });
  let r;
@@ -3570,11 +3575,11 @@ function procesarQR(curp, modo, el) {
  return Promise.resolve(r);
 }
 let _guardarPend = null;
-/* Varios escaneos seguidos se juntan: como máximo cada 300 ms se guarda una copia local y se repinta la tabla.
+/* Varios escaneos seguidos se juntan: como máximo cada 80 ms se guarda una copia local y se repinta la tabla.
    NO se manda toda la base al servidor en cada escaneo (eso era lo lento): cada escaneo ya viaja por la cola de envío, en lotes. */
 function guardarYPintarLuego() {
  if (_guardarPend) return;
- _guardarPend = setTimeout(() => { _guardarPend = null; try { localStorage.setItem(LS, JSON.stringify(db)); } catch (e) {} renderTabla(); }, 300);
+ _guardarPend = setTimeout(() => { _guardarPend = null; try { localStorage.setItem(LS, JSON.stringify(db)); } catch (e) {} renderTabla(); }, 80);
 }
 /* ---- Modo AUTOMÁTICO: Entrada o Salida según el horario del grupo del alumno (misma lógica que App\Support\MovimientoAutomatico en el servidor) ----
    1. Ya tiene entrada y salida hoy -> no se registra nada más.
@@ -3726,7 +3731,8 @@ function apagarCamaraFija() { if (scanners['cam-fija']) toggleCamaraFija(); }
  * Si el lector está configurado "sin terminador", la lectura se da por terminada tras una breve pausa.
  */
 (function () {
- let buf = '', ultimaTecla = 0, pausa = null, campo = null;
+ let buf = '', ultimaTecla = 0, pausa = null, campo = null, ignorarEnterHasta = 0;
+ const lecturaCompleta = b => { const c = String(b).toUpperCase().replace(/[^A-Z0-9]/g, ''); return /SICA[0-9A-F]{16}$/.test(c) || /^[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]\d$/.test(c); };
  // A dónde va la lectura según el panel que se está viendo (null = ninguno)
  function destino() {
   if (!rolActivo || $('#vista-sistema').hasClass('d-none')) return null;
@@ -3755,7 +3761,7 @@ function apagarCamaraFija() { if (scanners['cam-fija']) toggleCamaraFija(); }
    tono(false); return;
   }
   // Cada lectura suena según SU propio resultado (pueden llegar varias seguidas)
-  procesarQR(curp, d.modo, d.el).then(r => { if (r) tono(!!r.ok); });
+  procesarQR(curp, d.modo, d.el, true).then(r => { if (r) tono(!!r.ok); });
  }
  document.addEventListener('keydown', e => {
   if (!destino() || e.ctrlKey || e.altKey || e.metaKey) return;
@@ -3763,6 +3769,7 @@ function apagarCamaraFija() { if (scanners['cam-fija']) toggleCamaraFija(); }
   if (enCampo(e.target) && !buscador) return;
   const ahora = Date.now();
   if (e.key === 'Enter') {
+   if (ahora < ignorarEnterHasta) { e.preventDefault(); return; }   // el Enter del lector llegó justo después de una lectura que ya se procesó
    if (buf.length >= 10) { e.preventDefault(); terminar(); }   // evita que el Enter "pulse" el botón que tenga el foco
    else { buf = ''; campo = null; }
    return;
@@ -3775,23 +3782,24 @@ function apagarCamaraFija() { if (scanners['cam-fija']) toggleCamaraFija(); }
   campo = buscador ? e.target : null;
   if (!buscador) e.preventDefault();                    // en el buscador se deja escribir para no estorbar a quien teclea
   clearTimeout(pausa);
-  pausa = setTimeout(() => { if (buf.length >= 10 && !buscador) terminar(); else { buf = ''; campo = null; } }, 400);   // lector sin terminador
+  // Credencial completa (código SICA o CURP): se registra en ese instante, sin esperar el Enter ni una pausa
+  if (lecturaCompleta(buf)) { ignorarEnterHasta = ahora + 300; terminar(); return; }
+  pausa = setTimeout(() => { if (buf.length >= 10 && !buscador) terminar(); else { buf = ''; campo = null; } }, 150);   // lector sin terminador: 150 ms sin teclas = lectura terminada
  }, true);
 })();
-/* Indicador del lector USB: las lecturas solo llegan si esta ventana está al frente y no hay un campo de texto con el foco */
+/* Indicador del lector USB, junto al modo: "Automático (lector USB listo)". Las lecturas solo llegan si esta ventana está al frente y no hay un campo de texto con el foco */
 (function () {
  function revisar() {
-  const caja = document.getElementById('estado-lector-usb');
+  const caja = document.getElementById('lbl-lector-usb');
   if (!caja) return;
   const visible = rolActivo && !$('#vista-sistema').hasClass('d-none') && !$('#panel-lector').hasClass('d-none');
   if (!visible) return;
   const a = document.activeElement;
   const enTexto = !!a && ((a.tagName === 'TEXTAREA') || (a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|file|range|color|image)$/i.test(a.type)) || a.isContentEditable) && a.offsetParent !== null;
-  let ok = true, txt = '🟢 Lector USB listo: pasa la credencial por el lector.';
-  if (!document.hasFocus()) { ok = false; txt = '🔴 Esta ventana está en segundo plano: haz clic aquí o el lector no registrará nada.'; }
-  else if (enTexto) { ok = false; txt = '🟠 Hay un campo de texto activo: haz clic en un espacio vacío de la pantalla para que el lector funcione.'; }
-  caja.textContent = txt;
-  caja.style.color = ok ? '#0b6b3a' : (document.hasFocus() ? '#b45309' : '#b00020');
+  let txt = ' (lector USB listo)';
+  if (!document.hasFocus()) txt = ' (lector USB en pausa: haz clic en esta ventana)';
+  else if (enTexto) txt = ' (lector USB en pausa: haz clic en un espacio vacío)';
+  if (caja.textContent !== txt) caja.textContent = txt;
  }
  setInterval(revisar, 1000);
  window.addEventListener('focus', revisar); window.addEventListener('blur', revisar);
@@ -3825,8 +3833,8 @@ function configurarPanelOrientador() {
  if (c) cargarPersonal();
  $('#bloque-listas-orientador').toggleClass('d-none', !c);
  $('#bloque-grupos-cargados').toggleClass('d-none', !c);
- $('#bloque-respaldos, #bloque-ciclo').toggleClass('d-none', !c);
- if (c) { renderGruposCargados(); cargarEstadoRespaldo(); }
+ $('#bloque-mantenimiento').toggleClass('d-none', !c);
+ if (c) renderGruposCargados();
  $('#bloque-horario-control').toggleClass('d-none', !c);
  $('#bloque-visualizar-grupo').toggleClass('d-none', o);
  $('#bloque-comparativas').toggleClass('d-none', !o);   // solo el Orientador ve aquí las gráficas de SUS grupos; Director y Subdirector las ven en la pestaña Control Escolar (ambos turnos)
