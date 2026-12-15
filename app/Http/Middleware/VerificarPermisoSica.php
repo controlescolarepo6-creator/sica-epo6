@@ -13,7 +13,7 @@ class VerificarPermisoSica
     private const SOLO_CONTROL = ['guardar_permisos', 'guardar_orientadores', 'eliminar_orientador', 'eliminar_alumno', 'eliminar_lista_grupo', 'eliminar_listas_grupos'];
 
     /** Acciones que además de ser de Control Escolar son del plantel completo: solo el Secretario Escolar (no un Encargado de turno). */
-    private const SOLO_SECRETARIO = ['guardar_permisos', 'eliminar_orientador'];   // guardar_orientadores NO va aquí: el Encargado cambia grupos y horarios de su turno (el controlador filtra por turno)
+    private const SOLO_SECRETARIO = ['guardar_permisos'];   // guardar_orientadores NO va aquí: el Encargado cambia grupos y horarios de su turno (el controlador filtra por turno)
 
     /** Acciones que puede hacer cualquier rol que tenga permiso de "editar". */
     private const ACCIONES_EDITAR = ['registrar_asistencia', 'registrar_asistencias'];

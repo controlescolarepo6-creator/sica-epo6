@@ -24,14 +24,15 @@ class Grupo extends Model
         'plantilla_reverso',
     ];
 
-    /** Hora límite de entrada más la tolerancia ("HH:MM"): después de esa hora la entrada cuenta como Retardo. Queda vacío si el grupo no tiene horario. */
+    /**
+     * Hora límite de entrada más la tolerancia ("HH:MM"): después de esa hora la entrada cuenta como Retardo.
+     * Si el grupo no tiene horario propio (o está incompleto) se usa el horario normal de su turno
+     * (Matutino 07:10 / Vespertino 13:10), igual que el JavaScript de index.blade.php.
+     */
     public function limiteEntrada(): ?string
     {
-        $m = \App\Support\MovimientoAutomatico::aMinutos($this->hora_entrada);
-        if ($m === null) {
-            return null;
-        }
-        $m = min($m + (int) ($this->tolerancia_entrada ?? 0), 1439);
+        [$entrada] = \App\Support\MovimientoAutomatico::horario($this->hora_entrada, $this->hora_salida, $this->turno);
+        $m = min($entrada + (int) ($this->tolerancia_entrada ?? 0), 1439);
 
         return sprintf('%02d:%02d', intdiv($m, 60), $m % 60);
     }

@@ -1974,7 +1974,7 @@ function renderListaOrientadores() {
   return '<div class="ori-item"><div><div class="fw-semibold">' + esc(o.nombre) + '</div>' +
    '<div class="small ' + (chips.length ? '' : 'text-danger') + '">' + (chips.length ? chips.join('') : 'Sin grupo asignado') + '</div></div>' +
    '<div class="d-flex gap-1 flex-shrink-0"><button type="button" data-o="' + esc(o.id) + '" onclick="editarOrientador(this.dataset.o)" class="btn btn-outline-secondary btn-sm" title="Cambiar grados y grupos">Editar</button>' +
-   (turnoSesion ? '' : '<button type="button" data-o="' + esc(o.id) + '" onclick="eliminarOrientador(this.dataset.o)" class="btn btn-outline-danger btn-sm" title="Eliminar orientador">Eliminar</button>') + '</div></div>' + (oriEditando && oriEditando.id === o.id ? htmlEditorOrientador(oriEditando) : '');
+   '<button type="button" data-o="' + esc(o.id) + '" onclick="eliminarOrientador(this.dataset.o)" class="btn btn-outline-danger btn-sm" title="Eliminar orientador">Eliminar</button>' + '</div></div>' + (oriEditando && oriEditando.id === o.id ? htmlEditorOrientador(oriEditando) : '');
  }).join('');
  caja.html('<details class="ori-desplegable"' + (abierta ? ' open' : '') + '><summary>Ver orientadores del turno ' + esc(turnoActivo) + ' (' + delTurno.length + ')</summary><div class="ori-lista">' + filas + '</div></details>');
 }
@@ -2163,9 +2163,9 @@ function guardarGruposOrientador() {
  oriEditando = null;
  guardarOrientadoresServidor(); renderListaOrientadores();refrescarHorarioForm(); renderTabla();
 }
-/* Elimina un orientador del servidor y de este navegador. Sus grupos quedan "sin asignar". Solo Control Escolar. */
+/* Elimina un orientador del servidor y de este navegador. Sus grupos quedan "sin asignar" y conservan sus horarios. Secretario y Encargados. */
 function eliminarOrientador(id) {
- if (rolActivo !== 'control' || turnoSesion) { alert('Solo el Secretario Escolar puede eliminar orientadores.'); return; }
+ if (rolActivo !== 'control') { alert('Solo Control Escolar puede eliminar orientadores.'); return; }
  const o = db.orientadores.find(x => x.id === id); if (!o) return;
  const grupos = Object.entries(db.horarios).filter(([k, v]) => v.orientadorId === id).map(([k]) => { const c = parseClave(k); return 'Grado ' + c.grado + ' Grupo ' + c.grupo + ' (' + c.turno + ')'; });
  if (!confirm('¿Eliminar a ' + o.nombre + '?' + (grupos.length ? '\nSe quitará de: ' + grupos.join(', ') + ' (quedará sin orientador).' : '') + '\nSe borrará de forma permanente de la base de datos, junto con su contraseña. Esta acción no se puede deshacer.')) return;

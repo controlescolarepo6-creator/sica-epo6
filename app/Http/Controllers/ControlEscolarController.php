@@ -1554,10 +1554,8 @@ class ControlEscolarController extends Controller
      */
     private function eliminarOrientador(array $d): JsonResponse
     {
-        // Un orientador puede dar clases en los dos turnos: borrarlo del sistema solo lo hace el Secretario Escolar
-        if ($this->turnoLimite !== null) {
-            return response()->json(['ok' => false, 'mensaje' => 'Solo el Secretario Escolar puede eliminar orientadores. Tú puedes cambiar sus grupos del turno ' . strtolower($this->turnoLimite) . '.'], 403);
-        }
+        // Secretario y Encargados pueden eliminar orientadores. Solo se quita el orientador de sus grupos (orientador_id = null):
+        // los horarios y tolerancias de esos grupos (de ambos turnos) se conservan tal cual.
         $nombre = trim((string) ($d['nombre'] ?? ''));
         $orientador = null;
 
