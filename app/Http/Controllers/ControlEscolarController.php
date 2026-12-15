@@ -41,7 +41,14 @@ class ControlEscolarController extends Controller
             report($e);
             return response()->json(['ok' => false, 'mensaje' => 'Error del servidor al guardar (' . class_basename($e) . '). Revisa storage/logs/laravel.log.'], 500);
         }
-        $this->olvidarMarcas();
+        // Un escaneo NO cambia alumnos, grupos ni orientadores: solo se renueva la versión del estado (asistencias).
+        // Antes cada escaneo borraba también el índice y los grupos guardados, y el siguiente alumno tenía que
+        // volver a pedirlos a la base de datos en la nube (varios viajes a internet por escaneo = "Bienvenido" tardío).
+        if (in_array($validado['accion'], ['registrar_asistencia', 'registrar_asistencias'], true)) {
+            Cache::forget(self::K_HUELLAS);
+        } else {
+            $this->olvidarMarcas();
+        }
 
         return $respuesta;
     }
@@ -216,7 +223,7 @@ class ControlEscolarController extends Controller
         abort_unless(in_array(request()->user()?->turnoLimitado(), [null, $turno], true), 403, 'Tu cuenta solo puede cambiar las plantillas de su turno.');
 
         // Sin el Word original no habría a qué volver: no se deja al sistema sin plantilla
-        if (!is_file(public_path('plantillas/' . self::PLANTILLAS_ORIGINALES[$turno][$lado]))) {
+        if (!$this->originalDisponible($turno, $lado)) {
             return response()->json(['ok' => false, 'mensaje' => 'No se puede eliminar: la plantilla original ya no existe y el sistema se quedaría sin plantilla. Sube otra y después elimina esta.'], 422);
         }
 
@@ -250,7 +257,7 @@ class ControlEscolarController extends Controller
                     'lado'        => $l,
                     'activa'      => $activa,
                     'items'       => array_values($items),
-                    'hayOriginal' => is_file(public_path('plantillas/' . self::PLANTILLAS_ORIGINALES[$t][$l])),
+                    'hayOriginal' => $this->originalDisponible($t, $l),
                 ];
             }
         }
@@ -428,24 +435,36 @@ class ControlEscolarController extends Controller
             }
         }
 
+        // La eliminación se guarda en la BASE DE DATOS (no se borra ningún archivo del servidor): así se conserva aunque Render
+        // se reinicie o se vuelva a publicar el sistema desde GitHub, y nadie tiene que tocar el repositorio.
         $archivo = self::PLANTILLAS_ORIGINALES[$turno][$lado];
-        $ruta    = public_path('plantillas/' . $archivo);
-        $borrado = false;
-
-        if (is_file($ruta)) {
-            $borrado = @unlink($ruta);
-            if (!$borrado) {
-                return response()->json([
-                    'ok'      => false,
-                    'mensaje' => 'No se pudo borrar ' . $archivo . ' (el servidor no tiene permiso sobre la carpeta public/plantillas).',
-                ], 500);
-            }
-        }
+        $ahora   = now();
+        DB::table('ajustes')->upsert(
+            [['clave' => self::claveOriginalOculta($archivo), 'valor' => '1', 'created_at' => $ahora, 'updated_at' => $ahora]],
+            ['clave'],
+            ['valor', 'updated_at']
+        );
+        $borrado = true;
 
         // También se limpia cualquier plantilla en imagen que haya quedado guardada de versiones viejas
         Ajuste::where('clave', self::clavePlantillaImagenVieja($turno, $lado))->delete();
 
         return response()->json(['ok' => true, 'archivo' => $archivo, 'borrado' => $borrado]);
+    }
+
+    /** Marca (en la base de datos) de que el Word original ya fue eliminado por Control Escolar */
+    private static function claveOriginalOculta(string $archivo): string
+    {
+        return 'plantilla_original_eliminada_' . strtolower(pathinfo($archivo, PATHINFO_FILENAME));
+    }
+
+    /** El Word original sigue disponible: viene en el sistema y Control Escolar no lo eliminó */
+    private function originalDisponible(string $turno, string $lado): bool
+    {
+        $archivo = self::PLANTILLAS_ORIGINALES[$turno][$lado];
+
+        return is_file(public_path('plantillas/' . $archivo))
+            && !Ajuste::where('clave', self::claveOriginalOculta($archivo))->exists();
     }
 
     private static function clavePlantilla(string $turno, string $lado): string

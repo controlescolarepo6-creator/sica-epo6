@@ -1469,7 +1469,7 @@ function descargarEstadoServidor() {
  return fetchT('/api/sica/estado', {headers: cab, cache: 'no-store'}, 15000)
   .then(r => {
    if (r.status === 401) { sesionExpirada(); return null; }
-   if (r.status === 304) { autoSubirPendientes(); return null; }   // sin cambios en el servidor
+   if (r.status === 304) { autoSubirPendientes(); setTimeout(precalentarIndiceQr, 0); return null; }   // sin cambios en el servidor (y el lector queda listo para el siguiente escaneo)
    if (!r.ok) return null;
    const et = r.headers.get('ETag');
    return r.json().then(d => { _etagEstado = et; return d; });
@@ -1479,6 +1479,7 @@ function descargarEstadoServidor() {
    if (_repetirEstado) { _repetirEstado = false; setTimeout(pedirEstadoYa, 0); }
    if (!s) return;
    fusionarServidor(s, inicioConsulta);
+   setTimeout(precalentarIndiceQr, 0);   // la lista de alumnos cambió: el índice del lector se rehace YA, no en el siguiente escaneo
    acelerarSync(6000);   // hubo cambios: seguramente vienen más (una fila de alumnos escaneando, una lista que se sube...)
    autoSubirPendientes();
    if (orientadorActivo) {
@@ -2785,7 +2786,7 @@ function decirVoz(texto) {
   const voz = voces.find(v => /^es[-_]MX/i.test(v.lang)) || voces.find(v => /^es/i.test(v.lang));
   if (voz) u.voice = voz;
   u.lang = voz ? voz.lang : 'es-MX'; u.rate = 1; u.volume = 1;
-  if (ss.pending) ss.cancel();   // si se juntaron varias credenciales, no se forma una fila de avisos atrasados
+  if (ss.speaking || ss.pending) ss.cancel();   // si se juntaron varias credenciales, el saludo del último alumno suena de inmediato (no espera al anterior)
   ss.speak(u);
  } catch (e) {}
 }
@@ -3654,7 +3655,7 @@ function construirIndiceQr() {
  _idxQr = {lista: db.alumnos, n: (db.alumnos || []).length, clave: db.qrClave, mapa: m};
  return m;
 }
-function precalentarIndiceQr() { try { if (db && db.qrClave) construirIndiceQr(); } catch (e) {} }
+function precalentarIndiceQr() { try { if (db && db.qrClave && !(_idxQr.lista === db.alumnos && _idxQr.n === (db.alumnos || []).length && _idxQr.clave === db.qrClave)) construirIndiceQr(); } catch (e) {} }
 function alumnoPorCodigoQr(cod) {
  const vigente = _idxQr.lista === db.alumnos && _idxQr.n === db.alumnos.length && _idxQr.clave === db.qrClave;
  let a = (vigente ? _idxQr.mapa : construirIndiceQr()).get(cod);
@@ -4714,11 +4715,13 @@ function igualarAlturaPreviews() {
 window.addEventListener('resize', igualarAlturaPreviews);
 /* ¿Siguen existiendo los Word originales de public/plantillas? (se pueden eliminar para siempre) */
 function revisarOriginales() {
- return Promise.all(['FrenteMatutino.docx', 'FrenteVespertino.docx', 'Reverso.docx'].map(f =>
-  fetch(BASE_PLANTILLAS + f + '?v=' + Date.now(), {method: 'HEAD', credentials: 'same-origin'})
-   .then(r => { existeOriginal[f] = r.ok; })
-   .catch(() => {})                         // sin internet: no se sabe, se deja como estaba
- )).then(actualizarBotonesPlantilla);
+ if (rolActivo !== 'control') return Promise.resolve();
+ // Lo dice el servidor: la eliminación de la plantilla original se guarda en la base de datos (no en archivos), así dura para siempre
+ return fetch('/api/sica/plantilla-oficial/lista', {headers: {'Accept': 'application/json'}, credentials: 'same-origin'})
+  .then(r => r.ok ? r.json() : null)
+  .then(d => { if (d && d.plantillas) d.plantillas.forEach(p => { existeOriginal[ARCHIVOS_PLANTILLA[p.turno][p.lado]] = p.hayOriginal !== false; }); })
+  .catch(() => {})                         // sin internet: no se sabe, se deja como estaba
+  .then(actualizarBotonesPlantilla);
 }
 /* Plantillas de cada lado: la original y las que se subieron (nombre y fecha). Se elige una para verla y se pulsa «Usar» para aplicarla. */
 let libPlantillas = {};   // 'Turno-lado' -> {activa: null (original) | 'actual' | id, items: [{id, nombre, fecha}], hayOriginal}

@@ -3,6 +3,13 @@
 Sistema de Identificacion y Control de Acceso (Laravel 12).
 Se usa en una computadora con XAMPP (MySQL) o publicado en Render (Postgres). Para publicarlo en Render lee `RENDER.md`.
 
+## Datos y GitHub (sistema ya publicado en Render)
+GitHub solo guarda el **código** del sistema. Todo lo que se hace desde las computadoras (subir listas, registrar y borrar alumnos, escaneos,
+plantillas de credenciales, contraseñas, orientadores) se guarda en la **base de datos** (Neon / Postgres) y se ve al instante en todos los equipos.
+Nadie tiene que subir nada a GitHub ni tocar archivos. Eliminar la plantilla original de credenciales también queda en la base de datos
+(antes se borraba un archivo del servidor, que regresaba al reiniciar Render).
+El sistema arranca **sin alumnos, grupos ni asistencias**: solo las cuentas oficiales (`sica:crear-usuarios`). Se quitó el material de demostración.
+
 ## Instalacion en XAMPP (Windows)
 1. Copia esta carpeta a `C:\xampp\htdocs\sica-epo6`.
 2. Abre el Panel de XAMPP y da **Start** en **MySQL**.

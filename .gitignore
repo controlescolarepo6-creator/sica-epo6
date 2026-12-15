@@ -24,3 +24,8 @@ Homestead.yaml
 Thumbs.db
 
 /storage/framework/sica-preparado.json
+
+# Estado en vivo de cada equipo: se crea solo al usar el sistema, nunca se sube a GitHub
+/storage/framework/pulso.json
+/storage/framework/pulso.json.lock
+/storage/framework/pulso.json.*.tmp

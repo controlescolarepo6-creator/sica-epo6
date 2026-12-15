@@ -92,7 +92,7 @@
                 const voz = voces.find(v => /^es[-_]MX/i.test(v.lang)) || voces.find(v => /^es/i.test(v.lang));
                 if (voz) u.voice = voz;
                 u.lang = voz ? voz.lang : 'es-MX'; u.rate = 1; u.volume = 1;
-                if (ss.pending) ss.cancel();
+                if (ss.speaking || ss.pending) ss.cancel();
                 ss.speak(u);
             } catch (e) {}
         }
