@@ -5865,7 +5865,7 @@ $(function () {
 #intro-murcielago .intro-saltar{position:absolute;right:1rem;bottom:calc(1rem + env(safe-area-inset-bottom,0px));color:#333;font-size:.85rem;background:rgba(255,255,255,.75);padding:.25rem .75rem;border-radius:2rem}
 </style>
 <div id="intro-murcielago" class="d-none" aria-hidden="true">
- <video id="intro-video" data-webm="{{ asset('img/murcielago_epo6_.webm') }}" data-mp4="{{ asset('img/murcielago_epo6_.mp4') }}" preload="none" playsinline></video>
+ <video id="intro-video" data-webm="{{ asset('img/murcielago_epo6_.webm') }}?v=2" data-mp4="{{ asset('img/murcielago_epo6_.mp4') }}?v=2" preload="none" playsinline></video>
  <span class="intro-saltar">Toca para saltar</span>
 </div>
 </body>
